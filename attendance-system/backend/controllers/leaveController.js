@@ -1,5 +1,7 @@
 const Leave = require('../models/Leave');
 const Attendance = require('../models/Attendance');
+const User = require('../models/User');
+const { sendWhatsApp } = require('../utils/whatsapp');
 const asyncHandler = require('../utils/asyncHandler');
 const HttpError = require('../utils/httpError');
 const { LEAVE_TYPES } = require('../models/Leave');
@@ -111,4 +113,12 @@ exports.review = asyncHandler(async (req, res) => {
   }
 
   res.json({ message: `Leave ${status.toLowerCase()}`, leave });
+
+  // Tell the employee on WhatsApp (after responding, so a slow/failed send never blocks HR)
+  const emp = await User.findById(leave.employee).select('name phone').catch(() => null);
+  if (emp?.phone) {
+    const range = leave.fromDate === leave.toDate ? leave.fromDate : `${leave.fromDate} to ${leave.toDate}`;
+    const note = leave.adminComment ? `\nComment: ${leave.adminComment}` : '';
+    sendWhatsApp(emp.phone, `Hi ${emp.name}, your ${leave.leaveType} leave request for ${range} (${leave.days} day${leave.days === 1 ? '' : 's'}) has been ${status.toUpperCase()}.${note}`);
+  }
 });
