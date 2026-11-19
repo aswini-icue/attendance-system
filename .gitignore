@@ -1,0 +1,9 @@
+node_modules/
+.env
+dist/
+*.log
+*.zip
+.claude/
+.codex/
+.remember/
+attendance-system/frontend/public/face-models/
