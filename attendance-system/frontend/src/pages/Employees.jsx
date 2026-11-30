@@ -196,7 +196,7 @@ export default function Employees() {
                   <th>Employee Name</th>
                   <th>Department</th>
                   <th>Designation</th>
-                  <th className="num">Salary (monthly)</th>
+                  <th className="num">Salary</th>
                   <th>Shift Timing</th>
                   <th>Employment Status</th>
                   <th className="right">Actions</th>
