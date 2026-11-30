@@ -8,6 +8,7 @@ const { getSettings } = require('../config/settings');
 const { workingDaysBetween } = require('../utils/calendar');
 const { todayStr, monthRange } = require('../utils/time');
 
+const r2 = (n) => Math.round(n * 100) / 100; // keep paise, drop float noise
 const hm = (m) => `${Math.floor((m || 0) / 60)}h ${String(Math.round(m || 0) % 60).padStart(2, '0')}m`;
 const monthLabel = (ym) => new Date(`${ym}-01T00:00:00Z`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 
@@ -41,14 +42,14 @@ async function buildPayslip(user, ym) {
   const daysWorked = c.present + c.late + c.halfDay * 0.5;
   const lopDays = daily ? 0 : c.absent + c.unpaidLeave + c.halfDay * 0.5;
   const perDay = daily ? user.salary || 0 : wd ? (user.salary || 0) / wd : 0;
-  const gross = daily ? Math.round(perDay * daysWorked) : user.salary || 0;
+  const gross = daily ? r2(perDay * daysWorked) : user.salary || 0;
   const lopAmount = Math.round(lopDays * perDay);
   const earnings = [
     ['Basic Salary', Math.round(gross * 0.5)],
     ['House Rent Allowance', Math.round(gross * 0.2)],
     ['Conveyance Allowance', Math.round(gross * 0.1)],
   ];
-  earnings.push(['Special Allowance', gross - earnings.reduce((a, e) => a + e[1], 0)]);
+  earnings.push(['Special Allowance', r2(gross - earnings.reduce((a, e) => a + e[1], 0))]);
   const pt = gross >= s.professionalTaxThreshold ? s.professionalTax : 0;
   const deductions = [
     ['Loss of Pay', lopAmount],
@@ -69,13 +70,13 @@ async function buildPayslip(user, ym) {
     workingDays: wd,
     paidDays: daily ? daysWorked : wd - lopDays,
     lopDays,
-    perDayRate: Math.round(perDay),
+    perDayRate: r2(perDay),
     counts: c,
     gross,
     earnings,
     deductions,
     totalDeductions,
-    netPay: gross - totalDeductions,
+    netPay: r2(gross - totalDeductions),
     inProgress: ym === todayStr().slice(0, 7),
   };
 }
@@ -108,7 +109,7 @@ exports.payslip = asyncHandler(async (req, res) => {
 // GET /api/workspace/payslip/pdf?month=YYYY-MM
 exports.payslipPdf = asyncHandler(async (req, res) => {
   const p = await buildPayslip(req.user, req.query.month || todayStr().slice(0, 7));
-  const rs = (n) => `Rs. ${Math.round(n).toLocaleString('en-IN')}`;
+  const rs = (n) => `Rs. ${(Number(n) || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
   const doc = new PDFDocument({ size: 'A4', margin: 40 });
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Disposition', `attachment; filename="salary-slip-${p.employee.employeeId || 'employee'}-${p.month}.pdf"`);

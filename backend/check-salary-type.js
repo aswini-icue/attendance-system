@@ -26,6 +26,17 @@ const { buildPayslip } = require('./controllers/workspaceController');
   assert.equal(d.lopDays, 0);
   assert.equal(d.netPay, 4500);
 
+  // Any wage the admin sets is used as-is: paise kept, no cap, zero allowed
+  for (const [rate, gross] of [[812.75, 6095.63], [0, 0], [10000000, 75000000]]) {
+    const u = mk('Daily', rate);
+    await days(u);
+    const p = await buildPayslip(u, ym);
+    assert.equal(p.perDayRate, rate);
+    assert.equal(p.gross, gross); // rate × 7.5, to the paisa
+    assert.equal(p.netPay, Math.round((gross - p.totalDeductions) * 100) / 100); // big wages cross the professional-tax line
+    assert.equal(p.earnings.reduce((a, e) => a + e[1], 0).toFixed(2), gross.toFixed(2));
+  }
+
   const monthly = mk('Monthly', 27000);
   await days(monthly);
   const m = await buildPayslip(monthly, ym);
