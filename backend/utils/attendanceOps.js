@@ -131,7 +131,7 @@ async function otStart(user, { source = 'self' } = {}) {
   const now = new Date();
   let { record } = day;
   if (!record) record = new Attendance({ employee: user._id, date: day.date, status: 'Present', source, sessions: [] });
-  record.sessions.push({ shift: 'ot', in: now });
+  record.sessions.push({ shift: 'ot', in: now, note: source === 'cctv' ? 'From CCTV' : '' });
   syncRecord(record, now, { dayOff: day.dayOff });
   await record.save();
   return `Overtime started at ${hhmm(now)}`;

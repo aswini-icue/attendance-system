@@ -33,6 +33,9 @@ const { todayStr } = require('./utils/time');
   await Attendance.updateOne({ employee: a._id, 'sessions.shift': 'ot' }, { $set: { 'sessions.$.in': ago(0.5) } }); // pretend 30 min passed
   console.log(' ', await ops.cctvExit(a));
   assert.ok(Math.abs((await ot(a)) - 90) <= 3, 'late exit + OT session = 90 min');
+  const otSes = (await Attendance.findOne({ employee: a._id })).sessions.find((s) => s.shift === 'ot');
+  assert.equal(otSes.note, 'From CCTV', 'camera overtime is labelled');
+  assert.ok(otSes.out, 'camera exit closes the overtime session');
 
   // 3. HR voids the late exit => back to shift end, OT from it gone
   const rec = await Attendance.findOne({ employee: a._id });

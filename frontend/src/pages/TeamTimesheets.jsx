@@ -28,7 +28,12 @@ export default function TeamTimesheets() {
       return (
         <>
           {toHHMM(s.in, tz)} – {s.out ? toHHMM(s.out, tz) : <span className="live">now</span>}
-          {s.manual ? <span className="ot-tag"> OT</span> : s.auto ? <span className="muted small"> auto</span> : null}
+          {/* OT when out time was typed in, or when the camera saw them leave after shift end */}
+          {s.manual || (s.out && toHHMM(s.out, tz) > sh.end) ? (
+            <span className="ot-tag" title={s.note || 'Overtime'}> OT</span>
+          ) : s.auto ? (
+            <span className="muted small"> auto</span>
+          ) : null}
         </>
       );
     }
@@ -96,7 +101,17 @@ export default function TeamTimesheets() {
                         <td key={sh.key}>{cell(r, sh, i === 0)}</td>
                       ))}
                       <td className="num">{minutesToHM(w)}</td>
-                      <td className="num">{r?.otMinutes ? minutesToHM(r.otMinutes) : '—'}</td>
+                      <td className="num">
+                        {r?.otMinutes ? minutesToHM(r.otMinutes) : '—'}
+                        {r?.sessions
+                          ?.filter((s) => s.shift === 'ot')
+                          .map((s, i) => (
+                            <div key={i} className="muted small nowrap">
+                              {toHHMM(s.in, tz)} – {s.out ? toHHMM(s.out, tz) : 'now'}
+                              {s.note ? ` · ${s.note}` : ''}
+                            </div>
+                          ))}
+                      </td>
                       <td className="nowrap">
                         {working && <span className="badge badge-working">Working</span>}{' '}
                         {r?.sessions?.some((s) => s.shift === 'ot' && !s.out) && <span className="ot-tag">OT running</span>} <StatusBadge status={r?.status} />
