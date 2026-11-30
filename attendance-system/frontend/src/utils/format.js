@@ -44,7 +44,7 @@ export const initials = (name = '') =>
     .map((p) => p[0].toUpperCase())
     .join('');
 
-export const money = (n) => `₹${Math.round(n || 0).toLocaleString('en-IN')}`;
+export const money = (n) => `₹${(Number(n) || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 
 // seconds -> HH:MM:SS
 export function hms(sec) {

@@ -1022,7 +1022,7 @@ export default function EmployeeDashboard() {
             <>
               <PayrollTable rows={data.payroll} perPage={12} onSlip={setSlip} detailed employeeId={e.employeeId} />
               <p className="muted small" style={{ marginTop: 10 }}>
-                Click a status to view that month&apos;s salary slip. Monthly salary: {money(e.salary)}.
+                Click a status to view that month&apos;s salary slip. {e.salaryType === 'Daily' ? `Daily wage: ${money(e.salary)} / day` : `Monthly salary: ${money(e.salary)}`}.
               </p>
             </>
           )}
