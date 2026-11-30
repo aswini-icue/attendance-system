@@ -14,7 +14,7 @@ exports.login = asyncHandler(async (req, res) => {
   const { email, password } = req.body || {};
   if (!email || !password) throw new HttpError(400, 'Email and password are required');
 
-  const user = await User.findOne({ email: String(email).toLowerCase().trim() }).select('+password');
+  const user = await User.findOne({ email: String(email).toLowerCase().trim() }).select('+password +photo');
   // Same message for unknown email / wrong password to avoid user enumeration
   // Admin-only access: only the configured admin account may sign in
   const adminEmail = (process.env.ADMIN_EMAIL || '').toLowerCase().trim();
@@ -31,7 +31,18 @@ exports.login = asyncHandler(async (req, res) => {
 
 // GET /api/auth/me
 exports.me = asyncHandler(async (req, res) => {
-  res.json({ user: req.user, settings: getSettings() });
+  const { photo = '' } = (await User.findById(req.user._id).select('+photo').lean()) || {};
+  res.json({ user: { ...(req.user.toJSON ? req.user.toJSON() : req.user), photo }, settings: getSettings() });
+});
+
+// PUT /api/auth/profile - self-edit of basic details (email/role/HR fields stay admin-managed)
+exports.updateProfile = asyncHandler(async (req, res) => {
+  const user = await User.findById(req.user._id);
+  for (const k of ['name', 'phone', 'designation', 'address']) {
+    if (req.body?.[k] !== undefined) user[k] = String(req.body[k]);
+  }
+  await user.save(); // schema validators enforce required name / lengths
+  res.json({ user: user.toJSON(), message: 'Profile updated' });
 });
 
 // PUT /api/auth/password

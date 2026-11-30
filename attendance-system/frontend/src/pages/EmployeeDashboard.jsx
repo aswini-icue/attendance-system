@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, ChevronRight, Clock, File, Folder, FolderOpen, Palmtree, Search, Trash2, Upload, Thermometer, X } from 'lucide-react';
+import { ArrowLeft, ChevronRight, Clock, File, Folder, FolderOpen, Palmtree, Check, Pencil, Search, Trash2, Upload, Thermometer, X } from 'lucide-react';
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import toast from 'react-hot-toast';
 import api, { downloadFile, errMsg } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { EmptyState, Modal, StatusBadge } from '../components/UI';
 import Loader from '../components/Loader';
-import { LeaveStatus } from '../components/workspace/LeaveTab';
-import { formatDate, hoursDec, initials, minutesToHM, money, monthLabel, toHHMM, todayInTz, weekday } from '../utils/format';
+import { LeaveFormFields, LeaveStatus, blankLeave, leaveLength } from '../components/workspace/LeaveTab';
+import { formatDate, hoursDec, initials, minutesToHM, money, monthLabel, shiftText, toHHMM, todayInTz, weekday } from '../utils/format';
 
 const COLORS = { onTime: '#F7931E', late: '#8B3FE0', absent: '#D5CFF5' };
 const TABS = [
@@ -48,7 +48,8 @@ function RateTooltip({ active, payload, label }) {
   );
 }
 
-function PayrollTable({ rows, perPage, onSlip }) {
+// detailed: full payroll columns (Payroll tab); otherwise the short list (Overview)
+function PayrollTable({ rows, perPage, onSlip, detailed = false, employeeId = '' }) {
   const [page, setPage] = useState(1);
   const pages = Math.max(1, Math.ceil(rows.length / perPage));
   const view = rows.slice((page - 1) * perPage, page * perPage);
@@ -77,13 +78,30 @@ function PayrollTable({ rows, perPage, onSlip }) {
         </div>
       </div>
       <div className="ed-table-wrap">
-        <table className="ed-table">
+        <table className={`ed-table ${detailed ? 'dense' : ''}`}>
           <thead>
             <tr>
               <th>№</th>
               <th>Pay period</th>
-              <th>Date</th>
-              <th>Amount</th>
+              {detailed ? (
+                <>
+                  <th>Employee ID</th>
+                  <th>Basic salary</th>
+                  <th>Working days</th>
+                  <th>Present</th>
+                  <th>Absent</th>
+                  <th>Leave</th>
+                  <th>Late</th>
+                  <th>OT hours</th>
+                  <th>Net salary</th>
+                  <th>Issued on</th>
+                </>
+              ) : (
+                <>
+                  <th>Date</th>
+                  <th>Amount</th>
+                </>
+              )}
               <th>Status</th>
             </tr>
           </thead>
@@ -92,9 +110,26 @@ function PayrollTable({ rows, perPage, onSlip }) {
               view.map((r, i) => (
                 <tr key={r.month}>
                   <td>{(page - 1) * perPage + i + 1}</td>
-                  <td>{r.label}</td>
-                  <td>{r.payDate ? formatDate(r.payDate) : '—'}</td>
-                  <td>{money(r.amount)}</td>
+                  <td>{detailed ? r.label.replace(/ salary$/, '') : r.label}</td>
+                  {detailed ? (
+                    <>
+                      <td>{employeeId || '—'}</td>
+                      <td>{money(r.salary)}</td>
+                      <td>{r.workingDays}</td>
+                      <td>{r.presentDays}</td>
+                      <td>{r.absentDays}</td>
+                      <td>{r.leaveDays}</td>
+                      <td>{r.lateDays}</td>
+                      <td>{r.otHours}</td>
+                      <td><strong>{money(r.amount)}</strong></td>
+                      <td>{r.payDate ? formatDate(r.payDate) : 'Not issued yet'}</td>
+                    </>
+                  ) : (
+                    <>
+                      <td>{r.payDate ? formatDate(r.payDate) : '—'}</td>
+                      <td>{money(r.amount)}</td>
+                    </>
+                  )}
                   <td>
                     <button className="ed-pill-btn" onClick={() => onSlip(r.month)} title="View salary slip">
                       <span className={`ed-status ${r.status === 'Paid' ? 'paid' : 'pending'}`}>{r.status}</span>
@@ -104,7 +139,7 @@ function PayrollTable({ rows, perPage, onSlip }) {
               ))
             ) : (
               <tr>
-                <td colSpan={5} className="muted">
+                <td colSpan={detailed ? 13 : 5} className="muted">
                   No payroll yet
                 </td>
               </tr>
@@ -233,6 +268,170 @@ function DocsPanel({ employeeId, counts, full, onChanged }) {
         </form>
       </Modal>
     </div>
+  );
+}
+
+// Saved employee details (read-only); edited only on the Employees page
+function employeeDetails(e, shifts) {
+  return [
+    ['Employee ID', e.employeeId],
+    ['Full Name', e.name],
+    ['Gender', e.gender],
+    ['Date of Birth', e.dob ? formatDate(e.dob) : ''],
+    ['Mobile Number', e.phone],
+    ['Email', e.email],
+    ['Address', e.address],
+    ['Department', e.department],
+    ['Job Role', e.designation],
+    ['Reporting Manager', e.reportingManager],
+    ['Joining Date', e.joinDate ? formatDate(e.joinDate) : ''],
+    ['Salary', e.salary ? `${money(e.salary)} / ${e.salaryType === 'Daily' ? 'day (daily wage)' : 'month'}` : ''],
+    ['Shift Timing', shiftText(e.shift, shifts)],
+    ['Working Hours', e.workHours ? `${e.workHours} h / day` : ''],
+    ['Kiosk PIN', `${e.hasPin ? 'Set' : 'Not set'} · kiosk ${e.permissions?.kiosk === false ? 'disabled' : 'enabled'}`],
+    ['Employment Status', `${e.employmentType || 'Full-time'} · ${e.status === 'active' ? 'Active' : 'Inactive'}`],
+  ];
+}
+
+const bankDetails = (b = {}) => [
+  ['Bank Account Number', b.accountNumber],
+  ['IFSC Code', b.ifsc],
+  ['UPI ID / Mobile', b.upi],
+];
+
+const DetailRows = ({ rows }) => (
+  <dl className="details">
+    {rows.map(([k, v]) => (
+      <div key={k}>
+        <dt>{k}</dt>
+        <dd>{v || '—'}</dd>
+      </div>
+    ))}
+  </dl>
+);
+
+function DetailsList({ e, shifts }) {
+  return (
+    <>
+      <DetailRows rows={employeeDetails(e, shifts)} />
+      <details className="details-group">
+        <summary>Bank Details</summary>
+        <DetailRows rows={bankDetails(e.bank)} />
+      </details>
+    </>
+  );
+}
+
+const DETAIL_KEYS = ['employeeId', 'name', 'gender', 'dob', 'phone', 'email', 'address', 'department', 'designation', 'reportingManager', 'joinDate', 'salaryType', 'salary', 'shift', 'employmentType', 'status'];
+
+// Add / edit the details shown in the Employee Details card
+function DetailsForm({ e, shifts, onClose, onSaved }) {
+  const [form, setForm] = useState(() => Object.fromEntries(DETAIL_KEYS.map((k) => [k, e[k] ?? ''])));
+  const [bank, setBank] = useState(() => ({ accountNumber: '', ifsc: '', upi: '', ...e.bank }));
+  const [saving, setSaving] = useState(false);
+  const setF = (k) => (ev) => setForm({ ...form, [k]: ev.target.value });
+  const bankField = (label, k, props = {}) => (
+    <label className="field">
+      <span>{label}</span>
+      <input value={bank[k]} onChange={(ev) => setBank({ ...bank, [k]: ev.target.value })} {...props} />
+    </label>
+  );
+
+  const save = async (ev) => {
+    ev.preventDefault();
+    setSaving(true);
+    try {
+      await api.put(`/employees/${e._id}`, { ...form, bank, salary: Number(form.salary) || 0 });
+      toast.success('Employee details saved');
+      onSaved();
+    } catch (err) {
+      toast.error(errMsg(err));
+      setSaving(false);
+    }
+  };
+
+  const field = (label, k, props = {}) => (
+    <label className="field">
+      <span>{label}</span>
+      <input value={form[k]} onChange={setF(k)} {...props} />
+    </label>
+  );
+  return (
+    <Modal open title="Employee Details" onClose={onClose} width={680}>
+      <form onSubmit={save}>
+        <div className="form-grid">
+          {field('Employee ID *', 'employeeId', { required: true })}
+          {field('Full name *', 'name', { required: true })}
+          <label className="field">
+            <span>Gender</span>
+            <select value={form.gender} onChange={setF('gender')}>
+              <option value="">Select…</option>
+              <option>Male</option>
+              <option>Female</option>
+              <option>Other</option>
+            </select>
+          </label>
+          {field('Date of birth', 'dob', { type: 'date', max: new Date().toISOString().slice(0, 10) })}
+          {field('Mobile number', 'phone', { type: 'tel', placeholder: '98765 43210' })}
+          {field('Email *', 'email', { type: 'email', required: true })}
+          <label className="field" style={{ gridColumn: '1 / -1' }}>
+            <span>Address</span>
+            <textarea rows={2} maxLength={300} value={form.address} onChange={setF('address')} />
+          </label>
+          {field('Department', 'department')}
+          {field('Job role', 'designation')}
+          {field('Reporting manager', 'reportingManager', { maxLength: 100 })}
+          {field('Joining date', 'joinDate', { type: 'date' })}
+          <label className="field">
+            <span>Salary method</span>
+            <select value={form.salaryType || 'Monthly'} onChange={setF('salaryType')}>
+              <option value="Monthly">Monthly (fixed salary)</option>
+              <option value="Daily">Daily (paid per day worked)</option>
+            </select>
+          </label>
+          {field(form.salaryType === 'Daily' ? 'Wage per day (₹)' : 'Monthly salary (₹)', 'salary', { type: 'number', min: 0, step: 'any' })}
+          <label className="field">
+            <span>Shift timing</span>
+            <select value={form.shift || 'full'} onChange={setF('shift')}>
+              {['full', 'morning', 'afternoon'].map((k) => (
+                <option key={k} value={k}>{shiftText(k, shifts)}</option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            <span>Employment type</span>
+            <select value={form.employmentType || 'Full-time'} onChange={setF('employmentType')}>
+              {['Full-time', 'Part-time', 'Contract', 'Intern', 'Probation'].map((t) => (
+                <option key={t}>{t}</option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            <span>Status</span>
+            <select value={form.status} onChange={setF('status')}>
+              <option value="active">Active</option>
+              <option value="inactive">Inactive</option>
+            </select>
+          </label>
+          <details className="details-group" style={{ gridColumn: '1 / -1' }} open={!!(bank.accountNumber || bank.ifsc || bank.upi)}>
+            <summary>Bank Details</summary>
+            <div className="form-grid">
+              {bankField('Bank account number', 'accountNumber', { inputMode: 'numeric', pattern: '\\d{9,18}', title: '9–18 digits' })}
+              {bankField('IFSC code', 'ifsc', { placeholder: 'SBIN0001234', maxLength: 11, style: { textTransform: 'uppercase' } })}
+              {bankField('UPI ID or mobile number', 'upi', { placeholder: 'name@bank or 9876543210' })}
+            </div>
+          </details>
+        </div>
+        <div className="modal-foot inline">
+          <button type="button" className="btn btn-ghost" onClick={onClose}>
+            Cancel
+          </button>
+          <button className="btn btn-primary" disabled={saving}>
+            {saving ? 'Saving…' : 'Save details'}
+          </button>
+        </div>
+      </form>
+    </Modal>
   );
 }
 
@@ -372,7 +571,158 @@ function AttendanceTabView({ employeeId, tz }) {
   );
 }
 
-function TimeOffView({ employeeId, b }) {
+// HR records time off for this employee (saved as approved; full-day leave is marked in the attendance register)
+// Payroll tab side panel: HR enters / corrects a month's payroll (pre-filled with the saved or calculated figures)
+const payFormFrom = (r) => ({
+  month: r.month,
+  salary: r.salary,
+  workingDays: r.workingDays,
+  presentDays: r.presentDays,
+  absentDays: r.absentDays,
+  leaveDays: r.leaveDays,
+  lateDays: r.lateDays,
+  otHours: r.otHours,
+  netSalary: r.amount,
+  issuedDate: r.payDate || '',
+});
+
+function PayrollFormCard({ employee, rows, onSaved }) {
+  const [form, setForm] = useState(() => (rows[0] ? payFormFrom(rows[0]) : null));
+  const [busy, setBusy] = useState(false);
+  if (!form) return null;
+  const row = rows.find((r) => r.month === form.month);
+  const set = (k) => (ev) => setForm({ ...form, [k]: ev.target.value });
+  const pickMonth = (ev) => setForm(payFormFrom(rows.find((r) => r.month === ev.target.value)));
+
+  const save = async (ev) => {
+    ev.preventDefault();
+    setBusy(true);
+    try {
+      const { month, ...body } = form;
+      await api.put(`/employees/${employee._id}/payroll/${month}`, { ...body, issuedDate: body.issuedDate || null });
+      toast.success(`Payroll saved for ${monthLabel(month)}`);
+      onSaved();
+    } catch (err) {
+      toast.error(errMsg(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const reset = async () => {
+    try {
+      await api.delete(`/employees/${employee._id}/payroll/${form.month}`);
+      toast.success('Back to calculated figures');
+      onSaved();
+    } catch (err) {
+      toast.error(errMsg(err));
+    }
+  };
+
+  const num = (label, k, step = 'any') => (
+    <label className="field">
+      <span>{label}</span>
+      <input type="number" min={0} step={step} value={form[k]} onChange={set(k)} required />
+    </label>
+  );
+  return (
+    <form className="ed-docs ed-newleave" onSubmit={save}>
+      <h3>Payroll details</h3>
+      <div className="form-grid">
+        <label className="field">
+          <span>Pay month</span>
+          <select value={form.month} onChange={pickMonth}>
+            {rows.map((r) => (
+              <option key={r.month} value={r.month}>{monthLabel(r.month)}</option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          <span>Employee ID</span>
+          <input value={employee.employeeId || ''} readOnly />
+        </label>
+        {num('Basic salary (₹)', 'salary')}
+        <div className="ed-pay-pair">
+          {num('Working days', 'workingDays')}
+          {num('Present days', 'presentDays', 0.5)}
+        </div>
+        <div className="ed-pay-pair">
+          {num('Absent days', 'absentDays', 0.5)}
+          {num('Leave days', 'leaveDays', 0.5)}
+        </div>
+        <div className="ed-pay-pair">
+          {num('Late arrivals', 'lateDays')}
+          {num('Overtime hours', 'otHours', 0.1)}
+        </div>
+        {num('Net salary (₹)', 'netSalary')}
+        <label className="field">
+          <span>Salary issued date</span>
+          <input type="date" value={form.issuedDate} min={`${form.month}-01`} onChange={set('issuedDate')} />
+        </label>
+      </div>
+      <p className="muted small" style={{ margin: '0 0 10px' }}>
+        {row?.saved ? 'Saved by HR for this month.' : 'Calculated from attendance. Change any figure and save.'} Leave the issued date empty if not paid yet.
+      </p>
+      <button className="btn btn-primary btn-block" disabled={busy}>
+        <Check size={14} /> {busy ? 'Saving…' : 'Save payroll'}
+      </button>
+      {row?.saved && (
+        <button type="button" className="btn btn-ghost btn-block" style={{ marginTop: 6 }} onClick={reset}>
+          Use calculated figures
+        </button>
+      )}
+    </form>
+  );
+}
+
+function NewTimeOffCard({ employeeId, today, onSaved, editing, onCancel }) {
+  const [form, setForm] = useState(() =>
+    editing
+      ? { leaveType: editing.leaveType, fromDate: editing.fromDate, toDate: editing.toDate, fromTime: editing.fromTime || '10:00', toTime: editing.toTime || '12:00', reason: editing.reason || '' }
+      : blankLeave('Casual', today)
+  );
+  const [busy, setBusy] = useState(false);
+  const save = async (ev) => {
+    ev.preventDefault();
+    setBusy(true);
+    try {
+      if (editing) await api.put(`/employees/${employeeId}/leaves/${editing._id}`, form);
+      else await api.post(`/employees/${employeeId}/leaves`, form);
+      toast.success(editing ? 'Time off updated' : 'Time off request sent to Leave Requests for approval');
+      setForm(blankLeave('Casual', today));
+      onSaved();
+    } catch (err) {
+      toast.error(errMsg(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <form className="ed-docs ed-newleave" onSubmit={save}>
+      <h3>{editing ? 'Edit time off' : 'New time off'}</h3>
+      <LeaveFormFields form={form} setForm={setForm} asList />
+      <button className="btn btn-primary btn-block" disabled={busy}>
+        <Check size={14} /> {busy ? 'Saving…' : editing ? 'Update time off' : 'Save time off'}
+      </button>
+      {editing && (
+        <button type="button" className="btn btn-ghost btn-block" style={{ marginTop: 6 }} onClick={onCancel}>
+          Cancel edit
+        </button>
+      )}
+    </form>
+  );
+}
+
+function TimeOffView({ employeeId, b, onEdit, onChanged }) {
+  const remove = async (l) => {
+    if (!window.confirm(`Delete this ${l.leaveType} time off?`)) return;
+    try {
+      await api.delete(`/employees/${employeeId}/leaves/${l._id}`);
+      toast.success('Time off deleted');
+      onChanged();
+    } catch (e) {
+      toast.error(errMsg(e));
+    }
+  };
   const [items, setItems] = useState(null);
   useEffect(() => {
     api
@@ -420,6 +770,7 @@ function TimeOffView({ employeeId, b }) {
                 <th>Days</th>
                 <th>Reason</th>
                 <th>Status</th>
+                <th className="right">Action</th>
               </tr>
             </thead>
             <tbody>
@@ -429,16 +780,30 @@ function TimeOffView({ employeeId, b }) {
                     <td>{l.leaveType}</td>
                     <td>{formatDate(l.fromDate)}</td>
                     <td>{formatDate(l.toDate)}</td>
-                    <td>{l.days}</td>
+                    <td>{leaveLength(l)}</td>
                     <td className="wrap">{l.reason}</td>
                     <td>
                       <LeaveStatus status={l.status} />
+                    </td>
+                    <td className="right nowrap">
+                      {l.status === 'Pending' ? (
+                        <>
+                          <button className="icon-btn" title="Edit" aria-label="Edit time off" onClick={() => onEdit(l)}>
+                            <Pencil size={14} />
+                          </button>
+                          <button className="icon-btn danger" title="Delete" aria-label="Delete time off" onClick={() => remove(l)}>
+                            <Trash2 size={14} />
+                          </button>
+                        </>
+                      ) : (
+                        <span className="muted">—</span>
+                      )}
                     </td>
                   </tr>
                 ))
               ) : (
                 <tr>
-                  <td colSpan={6} className="muted">
+                  <td colSpan={7} className="muted">
                     No leave requests
                   </td>
                 </tr>
@@ -519,6 +884,9 @@ export default function EmployeeDashboard() {
   const [tab, setTab] = useState('overview');
   const [slip, setSlip] = useState(null);
   const [info, setInfo] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [editLeave, setEditLeave] = useState(null); // time off row being edited in the side form
+  const [leaveVer, setLeaveVer] = useState(0); // bumped after adding time off so the tables reload
   const [search, setSearch] = useState('');
 
   useEffect(() => {
@@ -590,10 +958,13 @@ export default function EmployeeDashboard() {
       <div className="ed-grid">
         <div className="ed-main">
           <div className="ed-person">
-            <span className="ed-avatar">{initials(e.name)}</span>
+            {e.photo ? <img className="ed-avatar ed-avatar-photo" src={e.photo} alt={e.name} /> : <span className="ed-avatar">{initials(e.name)}</span>}
             <div className="ed-person-text">
               <h2>{e.name}</h2>
               <span>{[e.designation, e.department].filter(Boolean).join(' · ')}</span>
+              <div className={`ed-face ${e.hasFace ? 'on' : ''}`}>
+                {e.hasFace ? 'CCTV face ID active · attendance is marked automatically when seen' : 'CCTV face ID not set · upload a photo on the Employees page'}
+              </div>
             </div>
             <div className="ed-person-actions">
               <button className="ed-btn-outline" onClick={() => setInfo(true)}>
@@ -634,25 +1005,71 @@ export default function EmployeeDashboard() {
             </>
           )}
           {tab === 'attendance' && <AttendanceTabView employeeId={id} tz={tz} />}
-          {tab === 'timeoff' && <TimeOffView employeeId={id} b={data.balances} />}
+          {tab === 'timeoff' && (
+            <TimeOffView
+              key={leaveVer}
+              employeeId={id}
+              b={data.balances}
+              onEdit={setEditLeave}
+              onChanged={() => {
+                setEditLeave(null);
+                setLeaveVer((v) => v + 1);
+                load();
+              }}
+            />
+          )}
           {tab === 'payroll' && (
             <>
-              <PayrollTable rows={data.payroll} perPage={12} onSlip={setSlip} />
+              <PayrollTable rows={data.payroll} perPage={12} onSlip={setSlip} detailed employeeId={e.employeeId} />
               <p className="muted small" style={{ marginTop: 10 }}>
                 Click a status to view that month&apos;s salary slip. Monthly salary: {money(e.salary)}.
               </p>
             </>
           )}
           {tab === 'documents' && <DocsPanel employeeId={id} counts={data.documents} full onChanged={load} />}
+          <Tiles b={data.balances} />
         </div>
 
         <aside className="ed-side">
-          <DocsPanel key={`side-${id}`} employeeId={id} counts={data.documents} />
-          <Tiles b={data.balances} />
+          {tab === 'overview' && (
+            <div className="ed-docs ed-details">
+              <button className="btn btn-primary btn-sm ed-details-add" onClick={() => setEditing(true)}>
+                <Pencil size={14} /> Add / Edit details
+              </button>
+              <h3>Employee Details</h3>
+              <DetailsList e={e} shifts={settings?.shifts} />
+            </div>
+          )}
+          {tab === 'payroll' && <PayrollFormCard key={id} employee={e} rows={data.payroll} onSaved={load} />}
+          {tab === 'timeoff' && (
+            <NewTimeOffCard
+              key={`${id}-${editLeave?._id || 'new'}`}
+              employeeId={id}
+              today={todayInTz(tz)}
+              editing={editLeave}
+              onCancel={() => setEditLeave(null)}
+              onSaved={() => {
+                setEditLeave(null);
+                setLeaveVer((v) => v + 1);
+                load();
+              }}
+            />
+          )}
         </aside>
       </div>
 
       {slip && <SlipModal employee={e} month={slip} onClose={() => setSlip(null)} />}
+      {editing && (
+        <DetailsForm
+          e={e}
+          shifts={settings?.shifts}
+          onClose={() => setEditing(false)}
+          onSaved={() => {
+            setEditing(false);
+            load();
+          }}
+        />
+      )}
       <Modal
         open={info}
         title={e.name}
@@ -669,23 +1086,7 @@ export default function EmployeeDashboard() {
           </>
         }
       >
-        <dl className="details">
-          {[
-            ['Employee ID', e.employeeId],
-            ['Email', e.email],
-            ['Phone', e.phone],
-            ['Department', e.department],
-            ['Designation', e.designation],
-            ['Joined', e.joinDate ? formatDate(e.joinDate) : ''],
-            ['Monthly salary', money(e.salary)],
-            ['Kiosk PIN', e.hasPin ? 'Set' : 'Not set'],
-          ].map(([k, v]) => (
-            <div key={k}>
-              <dt>{k}</dt>
-              <dd>{v || '—'}</dd>
-            </div>
-          ))}
-        </dl>
+        <DetailsList e={e} shifts={settings?.shifts} />
       </Modal>
     </div>
   );

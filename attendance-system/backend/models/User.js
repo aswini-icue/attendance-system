@@ -21,13 +21,28 @@ const userSchema = new mongoose.Schema(
     role: { type: String, enum: ['admin', 'employee'], default: 'employee' },
     employeeId: { type: String, trim: true, uppercase: true, unique: true, sparse: true },
     department: { type: String, trim: true, default: '' },
-    designation: { type: String, trim: true, default: '' },
+    designation: { type: String, trim: true, default: '' }, // shown as "Job Role"
+    reportingManager: { type: String, trim: true, maxlength: 100, default: '' },
+    bank: {
+      accountNumber: { type: String, trim: true, default: '' },
+      ifsc: { type: String, trim: true, uppercase: true, default: '' },
+      upi: { type: String, trim: true, default: '' }, // UPI ID or 10-digit mobile number
+    },
     phone: { type: String, trim: true, default: '' },
     joinDate: { type: String, default: '' }, // YYYY-MM-DD
-    salary: { type: Number, min: 0, default: 0 }, // gross monthly salary (INR)
+    gender: { type: String, enum: ['', 'Male', 'Female', 'Other'], default: '' },
+    dob: { type: String, default: '' }, // date of birth, YYYY-MM-DD
+    address: { type: String, trim: true, maxlength: 300, default: '' },
+    salaryType: { type: String, enum: ['Monthly', 'Daily'], default: 'Monthly' },
+    salary: { type: Number, min: 0, default: 0 }, // INR: gross per month (Monthly) or wage per day worked (Daily)
+    workHours: { type: Number, min: [0, 'Working hours cannot be negative'], max: [24, 'Working hours cannot exceed 24'], default: 8 }, // expected hours per day
+    shift: { type: String, enum: ['full', 'morning', 'afternoon'], default: 'full' }, // assigned shift (display / HR info)
+    employmentType: { type: String, enum: ['Full-time', 'Part-time', 'Contract', 'Intern', 'Probation'], default: 'Full-time' },
+    // Profile photo: small JPEG data URL (~320px). Its face is also enrolled for CCTV recognition.
+    photo: { type: String, default: '', maxlength: 300000, select: false },
     pinHash: { type: String, select: false }, // 4-digit Attendance Kiosk PIN (bcrypt hash)
     status: { type: String, enum: ['active', 'inactive'], default: 'active' },
-    // Face recognition: 128-number face templates from enrolment (no photos), AES-256-GCM encrypted (utils/biometric.js)
+    // Face recognition: 128-number face templates (from the profile photo and/or webcam enrolment), AES-256-GCM encrypted (utils/biometric.js)
     faceData: { type: String, select: false },
     faceEnrolledAt: Date,
     // Which attendance methods this person may use (login itself is admin-only)

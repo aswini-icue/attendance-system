@@ -7,3 +7,5 @@ dist/
 .codex/
 .remember/
 attendance-system/frontend/public/face-models/
+.playwright-mcp/
+.mongo-data/

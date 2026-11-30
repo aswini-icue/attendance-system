@@ -78,6 +78,12 @@ exports.summary = asyncHandler(async (req, res) => {
     .slice(0, 8)
     .map((r) => ({ id: r._id, employee: r.employee, status: r.status, checkIn: r.checkIn, checkOut: r.checkOut, working: r.sessions?.some((x) => !x.out) }));
 
+  // Profile photos only for the people shown in the two lists (keyed by user id)
+  const shownIds = [...recentCheckIns.map((r) => r.employee._id), ...pendingLeaves.map((l) => l.employee?._id).filter(Boolean)];
+  const photos = Object.fromEntries(
+    (await User.find({ _id: { $in: shownIds }, photo: { $ne: '' } }).select('photo')).map((u) => [String(u._id), u.photo])
+  );
+
   res.json({
     date: today,
     holiday: holiday?.name || null,
@@ -99,5 +105,6 @@ exports.summary = asyncHandler(async (req, res) => {
     departments: [...deptMap.values()].sort((a, b) => b.total - a.total),
     recentCheckIns,
     pendingLeaves,
+    photos,
   });
 });

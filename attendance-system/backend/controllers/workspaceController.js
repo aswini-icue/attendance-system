@@ -16,7 +16,7 @@ async function buildPayslip(user, ym) {
   const s = getSettings();
   const { from, to } = monthRange(ym);
   const wd = (await workingDaysBetween(from, to)).length;
-  const gross = user.salary || 0;
+  const daily = user.salaryType === 'Daily';
 
   const [records, unpaidLeaves] = await Promise.all([
     Attendance.find({ employee: user._id, date: { $gte: from, $lte: to } }).lean(),
@@ -36,9 +36,12 @@ async function buildPayslip(user, ym) {
     c.otMinutes += r.otMinutes || 0;
   }
 
-  // Loss of pay = absent + unpaid leave + half of each half day
-  const lopDays = c.absent + c.unpaidLeave + c.halfDay * 0.5;
-  const perDay = wd ? gross / wd : 0;
+  // Monthly: fixed salary minus loss of pay (absent + unpaid leave + half of each half day).
+  // Daily: paid only for days worked (half day = ½), so there is nothing to deduct.
+  const daysWorked = c.present + c.late + c.halfDay * 0.5;
+  const lopDays = daily ? 0 : c.absent + c.unpaidLeave + c.halfDay * 0.5;
+  const perDay = daily ? user.salary || 0 : wd ? (user.salary || 0) / wd : 0;
+  const gross = daily ? Math.round(perDay * daysWorked) : user.salary || 0;
   const lopAmount = Math.round(lopDays * perDay);
   const earnings = [
     ['Basic Salary', Math.round(gross * 0.5)],
@@ -62,8 +65,9 @@ async function buildPayslip(user, ym) {
       designation: user.designation,
       department: user.department,
     },
+    salaryType: daily ? 'Daily' : 'Monthly',
     workingDays: wd,
-    paidDays: wd - lopDays,
+    paidDays: daily ? daysWorked : wd - lopDays,
     lopDays,
     perDayRate: Math.round(perDay),
     counts: c,
@@ -168,7 +172,7 @@ exports.payslipPdf = asyncHandler(async (req, res) => {
   doc.fillColor('#7A2016').font('Helvetica-Bold').fontSize(13).text('Net pay', L + 16, y + 15);
   doc.text(rs(p.netPay), L + 16, y + 15, { width: usable - 32, align: 'right' });
   doc.font('Helvetica').fontSize(8.5).fillColor('#64748B')
-    .text('LOP = absent days + unpaid leave + half of each half day. This is a system-generated salary slip and does not require a signature.', L, y + 60, { width: usable });
+    .text(`${p.salaryType === 'Daily' ? `Daily wage: ${rs(p.perDayRate)} x ${p.paidDays} days worked (half day = 0.5).` : 'LOP = absent days + unpaid leave + half of each half day.'} This is a system-generated salary slip and does not require a signature.`, L, y + 60, { width: usable });
   doc.end();
 });
 

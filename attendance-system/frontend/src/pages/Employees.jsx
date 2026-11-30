@@ -3,10 +3,15 @@ import { Link } from 'react-router-dom';
 import { Plus, Search, Pencil, Trash2, ChevronLeft, ChevronRight, ScanFace } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api, { errMsg } from '../api/client';
-import { EmptyState, Modal, PageHeader, PersonCell } from '../components/UI';
+import { Avatar, EmptyState, Modal, PageHeader, PersonCell } from '../components/UI';
 import Loader from '../components/Loader';
 import FaceEnrollModal from '../components/FaceEnrollModal';
-import { formatDate, money } from '../utils/format';
+import { useAuth } from '../context/AuthContext';
+import { photoFromFile, photoFromUrl } from '../utils/face';
+import { money, shiftText } from '../utils/format';
+
+const EMPLOYMENT_TYPES = ['Full-time', 'Part-time', 'Contract', 'Intern', 'Probation'];
+const NO_PHOTO = { busy: false, msg: '', tone: '', descriptors: null };
 
 const EMPTY = {
   name: '',
@@ -15,10 +20,19 @@ const EMPTY = {
   phone: '',
   department: '',
   designation: '',
+  reportingManager: '',
+  bank: { accountNumber: '', ifsc: '', upi: '' },
   joinDate: '',
+  salaryType: 'Monthly',
   salary: '',
+  gender: '',
+  dob: '',
+  address: '',
+  shift: 'full',
+  workHours: 8,
+  employmentType: 'Full-time',
+  photo: '',
   pin: '',
-  password: '',
   status: 'active',
   permissions: { kiosk: true, face: true },
 };
@@ -34,12 +48,14 @@ export default function Employees() {
   const [form, setForm] = useState(EMPTY);
   const [saving, setSaving] = useState(false);
   const [confirm, setConfirm] = useState(null);
+  const [photoState, setPhotoState] = useState(NO_PHOTO);
+  const { settings } = useAuth();
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
       const [{ data }, deps] = await Promise.all([
-        api.get('/employees', { params: { ...filters, limit: 10 } }),
+        api.get('/employees', { params: { ...filters, limit: 10, photos: 1 } }),
         api.get('/employees/departments'),
       ]);
       setItems(data.items);
@@ -59,29 +75,60 @@ export default function Employees() {
 
   const openCreate = () => {
     setForm(EMPTY);
+    setPhotoState(NO_PHOTO);
     setModal({ open: true, editing: null });
   };
 
   const openEdit = (emp) => {
-    setForm({ ...EMPTY, ...emp, permissions: { ...EMPTY.permissions, ...emp.permissions }, salary: emp.salary ?? '', pin: '', password: '' });
+    setForm({ ...EMPTY, ...emp, permissions: { ...EMPTY.permissions, ...emp.permissions }, bank: { ...EMPTY.bank, ...emp.bank }, salary: emp.salary ?? '', workHours: emp.workHours ?? 8, pin: '' });
+    setPhotoState(NO_PHOTO);
     setModal({ open: true, editing: emp });
+  };
+
+  // Photo is only accepted if it shows exactly one face; that face is enrolled for CCTV on save
+  const pickPhoto = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = ''; // allow re-picking the same file
+    if (!file) return;
+    setPhotoState({ ...NO_PHOTO, busy: true, msg: 'Checking the face in the photo…' });
+    try {
+      const { photo, descriptors } = await photoFromFile(file);
+      setForm((f) => ({ ...f, photo }));
+      setPhotoState({ busy: false, msg: 'Face found. It will be used for CCTV attendance.', tone: 'ok', descriptors });
+    } catch (err) {
+      setPhotoState({ ...NO_PHOTO, msg: err.message || 'Could not read the photo', tone: 'err' });
+    }
+  };
+
+  // Saved employee's existing photo -> enrol that face on save
+  const useSavedPhoto = async () => {
+    setPhotoState({ ...NO_PHOTO, busy: true, msg: 'Checking the face in the saved photo…' });
+    try {
+      const { descriptors } = await photoFromUrl(form.photo);
+      setPhotoState({ busy: false, msg: 'Face found. It will be enrolled for CCTV attendance when you save.', tone: 'ok', descriptors });
+    } catch (err) {
+      setPhotoState({ ...NO_PHOTO, msg: err.message || 'Could not read the photo', tone: 'err' });
+    }
   };
 
   const save = async (e) => {
     e.preventDefault();
     setSaving(true);
     try {
-      const payload = { ...form, salary: Number(form.salary) || 0 };
+      const payload = { ...form, salary: Number(form.salary) || 0, workHours: Number(form.workHours) || 0 };
       if (!payload.pin) delete payload.pin;
       else if (!/^\d{4}$/.test(payload.pin)) throw new Error('Kiosk PIN must be exactly 4 digits');
-      if (!payload.password) delete payload.password;
-      if (modal.editing) {
-        await api.put(`/employees/${modal.editing._id}`, payload);
-        toast.success('Employee updated');
-      } else {
-        await api.post('/employees', payload);
-        toast.success('Employee added');
+      const { data: saved } = modal.editing
+        ? await api.put(`/employees/${modal.editing._id}`, payload)
+        : await api.post('/employees', payload);
+      if (photoState.descriptors) {
+        try {
+          await api.put(`/employees/${saved._id}/face`, { descriptors: photoState.descriptors });
+        } catch (err) {
+          toast.error(`Saved, but face enrolment failed: ${errMsg(err)}`);
+        }
       }
+      toast.success(modal.editing ? 'Employee updated' : 'Employee added');
       setModal({ open: false, editing: null });
       load();
     } catch (err) {
@@ -112,7 +159,7 @@ export default function Employees() {
         subtitle={`${meta.total} employee${meta.total === 1 ? '' : 's'} in the directory`}
         actions={
           <button className="btn btn-primary" onClick={openCreate}>
-            <Plus size={16} /> Add Employee
+            <Plus size={16} /> Add New Employee
           </button>
         }
       />
@@ -145,42 +192,35 @@ export default function Employees() {
             <table className="table">
               <thead>
                 <tr>
-                  <th>Employee</th>
-                  <th>Emp ID</th>
+                  <th>Employee ID</th>
+                  <th>Employee Name</th>
                   <th>Department</th>
                   <th>Designation</th>
-                  <th>Phone</th>
-                  <th className="num">Salary</th>
-                  <th>Joined</th>
-                  <th>Status</th>
-                  <th>Face</th>
+                  <th className="num">Salary (monthly)</th>
+                  <th>Shift Timing</th>
+                  <th>Employment Status</th>
                   <th className="right">Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {items.map((emp) => (
                   <tr key={emp._id}>
+                    <td className="mono">{emp.employeeId}</td>
                     <td>
                       <Link to={`/employee-dashboard/${emp._id}`} className="link-btn" title="Open employee dashboard">
-                        <PersonCell name={emp.name} sub={emp.email} />
+                        <PersonCell name={emp.name} sub={emp.email} photo={emp.photo} />
                       </Link>
                     </td>
-                    <td className="mono">{emp.employeeId}</td>
                     <td>{emp.department || '—'}</td>
                     <td>{emp.designation || '—'}</td>
-                    <td>{emp.phone || '—'}</td>
-                    <td className="num">{emp.salary ? money(emp.salary) : '—'}</td>
-                    <td>{emp.joinDate ? formatDate(emp.joinDate) : '—'}</td>
-                    <td>
-                      <span className={`badge ${emp.status === 'active' ? 'badge-present' : 'badge-muted'}`}>
-                        {emp.status}
-                      </span>
-                    </td>
-                    <td>
-                      <span className={`badge ${emp.hasFace ? 'badge-present' : 'badge-muted'}`}>{emp.hasFace ? 'Enrolled' : 'Not set'}</span>
+                    <td className="num">{emp.salary ? `${money(emp.salary)}${emp.salaryType === 'Daily' ? ' / day' : ''}` : '—'}</td>
+                    <td className="nowrap">{shiftText(emp.shift, settings?.shifts)}</td>
+                    <td className="nowrap">
+                      <span className="badge badge-muted">{emp.employmentType || 'Full-time'}</span>{' '}
+                      <span className={`badge ${emp.status === 'active' ? 'badge-present' : 'badge-muted'}`}>{emp.status === 'active' ? 'Active' : 'Inactive'}</span>
                     </td>
                     <td className="right nowrap">
-                      <button className="icon-btn" title="Face enrolment" onClick={() => setFaceFor(emp)}>
+                      <button className="icon-btn" title={emp.hasFace ? 'Face enrolled · re-enrol' : 'Face enrolment (not set)'} onClick={() => setFaceFor(emp)}>
                         <ScanFace size={16} />
                       </button>
                       <button className="icon-btn" title="Edit" onClick={() => openEdit(emp)}>
@@ -222,14 +262,36 @@ export default function Employees() {
 
       <Modal
         open={modal.open}
-        title={modal.editing ? 'Edit Employee' : 'Add Employee'}
+        title={modal.editing ? 'Edit Employee Details' : 'Add New Employee'}
         onClose={() => setModal({ open: false, editing: null })}
         width={680}
       >
         <form onSubmit={save}>
           <div className="form-grid">
+            <div className="photo-field">
+              <Avatar name={form.name || '?'} photo={form.photo} size={72} />
+              <div>
+                <label className="btn btn-outline btn-sm">
+                  {form.photo ? 'Change photo' : 'Upload photo'}
+                  <input type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={pickPhoto} disabled={photoState.busy} />
+                </label>{' '}
+                {form.photo && (
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setForm({ ...form, photo: '' }); setPhotoState(NO_PHOTO); }}>
+                    Remove
+                  </button>
+                )}{' '}
+                {modal.editing && form.photo && !photoState.descriptors && (
+                  <button type="button" className="btn btn-outline btn-sm" onClick={useSavedPhoto} disabled={photoState.busy}>
+                    <ScanFace size={14} /> {modal.editing.hasFace ? 'Re-enrol face from photo' : 'Enrol face from photo'}
+                  </button>
+                )}
+                <div className={`hint muted ${photoState.tone}`}>
+                  {photoState.msg || 'Clear, front-facing photo of only this person. Used as profile picture and for CCTV face attendance.'}
+                </div>
+              </div>
+            </div>
             <label className="field">
-              <span>Full name *</span>
+              <span>Employee name *</span>
               <input value={form.name} onChange={setF('name')} required />
             </label>
             <label className="field">
@@ -237,12 +299,29 @@ export default function Employees() {
               <input value={form.employeeId} onChange={setF('employeeId')} placeholder="EMP009" required />
             </label>
             <label className="field">
+              <span>Gender</span>
+              <select value={form.gender} onChange={setF('gender')}>
+                <option value="">Select…</option>
+                <option>Male</option>
+                <option>Female</option>
+                <option>Other</option>
+              </select>
+            </label>
+            <label className="field">
+              <span>Date of birth</span>
+              <input type="date" value={form.dob} onChange={setF('dob')} max={new Date().toISOString().slice(0, 10)} />
+            </label>
+            <label className="field">
               <span>Email *</span>
               <input type="email" value={form.email} onChange={setF('email')} required />
             </label>
             <label className="field">
-              <span>Phone</span>
-              <input value={form.phone} onChange={setF('phone')} />
+              <span>Mobile number</span>
+              <input type="tel" value={form.phone} onChange={setF('phone')} placeholder="98765 43210" />
+            </label>
+            <label className="field" style={{ gridColumn: '1 / -1' }}>
+              <span>Address</span>
+              <textarea rows={2} maxLength={300} value={form.address} onChange={setF('address')} />
             </label>
             <label className="field">
               <span>Department</span>
@@ -254,16 +333,62 @@ export default function Employees() {
               </datalist>
             </label>
             <label className="field">
-              <span>Designation</span>
+              <span>Designation / Job role</span>
               <input value={form.designation} onChange={setF('designation')} />
             </label>
+            <label className="field">
+              <span>Reporting manager</span>
+              <input value={form.reportingManager} onChange={setF('reportingManager')} maxLength={100} />
+            </label>
+            <details className="details-group" style={{ gridColumn: '1 / -1' }} open={!!(form.bank.accountNumber || form.bank.ifsc || form.bank.upi)}>
+              <summary>Bank Details</summary>
+              <div className="form-grid">
+                {[
+                  ['Bank account number', 'accountNumber', { inputMode: 'numeric', pattern: '\\d{9,18}', title: '9–18 digits' }],
+                  ['IFSC code', 'ifsc', { placeholder: 'SBIN0001234', maxLength: 11, style: { textTransform: 'uppercase' } }],
+                  ['UPI ID or mobile number', 'upi', { placeholder: 'name@bank or 9876543210' }],
+                ].map(([label, k, props]) => (
+                  <label className="field" key={k}>
+                    <span>{label}</span>
+                    <input value={form.bank[k]} onChange={(ev) => setForm((f) => ({ ...f, bank: { ...f.bank, [k]: ev.target.value } }))} {...props} />
+                  </label>
+                ))}
+              </div>
+            </details>
             <label className="field">
               <span>Joining date</span>
               <input type="date" value={form.joinDate} onChange={setF('joinDate')} />
             </label>
             <label className="field">
-              <span>Monthly salary (₹)</span>
-              <input type="number" min="0" step="500" value={form.salary} onChange={setF('salary')} />
+              <span>Salary method</span>
+              <select value={form.salaryType || 'Monthly'} onChange={setF('salaryType')}>
+                <option value="Monthly">Monthly (fixed salary)</option>
+                <option value="Daily">Daily (paid per day worked)</option>
+              </select>
+            </label>
+            <label className="field">
+              <span>{form.salaryType === 'Daily' ? 'Wage per day (₹)' : 'Monthly salary (₹)'}</span>
+              <input type="number" min="0" step="any" value={form.salary} onChange={setF('salary')} />
+            </label>
+            <label className="field">
+              <span>Shift timing</span>
+              <select value={form.shift} onChange={setF('shift')}>
+                {['full', 'morning', 'afternoon'].map((k) => (
+                  <option key={k} value={k}>{shiftText(k, settings?.shifts)}</option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              <span>Working hours (per day)</span>
+              <input type="number" min="0" max="24" step="0.5" value={form.workHours} onChange={setF('workHours')} />
+            </label>
+            <label className="field">
+              <span>Employment type</span>
+              <select value={form.employmentType} onChange={setF('employmentType')}>
+                {EMPLOYMENT_TYPES.map((t) => (
+                  <option key={t}>{t}</option>
+                ))}
+              </select>
             </label>
             <label className="field">
               <span>Status</span>
@@ -275,18 +400,6 @@ export default function Employees() {
             <label className="field">
               <span>{modal.editing ? `Kiosk PIN (${modal.editing.hasPin ? 'set · enter to change' : 'not set'})` : 'Kiosk PIN (4 digits, default 1234)'}</span>
               <input inputMode="numeric" maxLength={4} value={form.pin} onChange={setF('pin')} placeholder="e.g. 4821" />
-            </label>
-            <label className="field">
-              <span>{modal.editing ? 'Reset password (optional)' : 'Login password *'}</span>
-              <input
-                type="password"
-                value={form.password}
-                onChange={setF('password')}
-                minLength={8}
-                required={!modal.editing}
-                autoComplete="new-password"
-                placeholder="Minimum 8 characters"
-              />
             </label>
           </div>
           <div className="perm-row">
@@ -304,7 +417,7 @@ export default function Employees() {
             <button type="button" className="btn btn-ghost" onClick={() => setModal({ open: false, editing: null })}>
               Cancel
             </button>
-            <button className="btn btn-primary" disabled={saving}>
+            <button className="btn btn-primary" disabled={saving || photoState.busy}>
               {saving ? 'Saving…' : modal.editing ? 'Save changes' : 'Add employee'}
             </button>
           </div>

@@ -13,7 +13,7 @@ const { todayStr } = require('../utils/time');
 const { decryptTemplates } = require('../utils/biometric');
 const Attendance = require('../models/Attendance');
 const Notification = require('../models/Notification');
-const { isReg, syncRecord } = require('../utils/attendanceRules');
+const { syncRecord } = require('../utils/attendanceRules');
 
 // Duplicate prevention: last handled event per person, across ALL cameras
 const lastSeen = new Map(); // userId -> timestamp
@@ -63,7 +63,8 @@ exports.recognize = asyncHandler(async (req, res) => {
   }
 
   const { record } = await ops.loadDay(person);
-  const clockedIn = !!record?.sessions.some((x) => isReg(x) && !x.out);
+  // Inside = on a shift or on overtime, or stayed on after the shift was auto-closed (leaving now = overtime)
+  const clockedIn = !!record?.sessions.some((x) => !x.out) || !!ops.stayedLate(record);
   const direction = mode === 'auto' ? (clockedIn ? 'exit' : 'entry') : mode;
   // Already in the state this camera would put them in (e.g. walked past a 2nd entry camera): not a new event
   if ((direction === 'entry' && clockedIn) || (direction === 'exit' && !clockedIn)) {
@@ -74,7 +75,7 @@ exports.recognize = asyncHandler(async (req, res) => {
   let ok = true;
   let message;
   try {
-    message = await (direction === 'entry' ? ops.clockIn : ops.clockOut)(person, { source: 'cctv' });
+    message = await (direction === 'entry' ? ops.cctvEntry : ops.cctvExit)(person);
   } catch (e) {
     if (!(e instanceof HttpError)) throw e;
     ok = false;
@@ -122,7 +123,12 @@ exports.stream = (req, res) => {
 exports.logs = asyncHandler(async (req, res) => {
   const date = /^\d{4}-\d{2}-\d{2}$/.test(req.query.date || '') ? req.query.date : todayStr();
   const items = await AccessLog.find({ date }).sort({ at: -1 }).limit(1000).populate('employee', 'name employeeId department').populate('voidedBy', 'name').lean();
-  res.json({ date, items });
+  // Profile photos once per person shown (keyed by user id), not repeated on every row
+  const ids = [...new Set(items.map((x) => x.employee?._id).filter(Boolean).map(String))];
+  const photos = Object.fromEntries(
+    (await User.find({ _id: { $in: ids }, photo: { $nin: ['', null] } }).select('+photo').lean()).map((u) => [String(u._id), u.photo])
+  );
+  res.json({ date, items, photos });
 });
 
 // POST /api/access-logs/:id/void { note }  (admin / HR) -> mark a wrong recognition and undo its clock-in / clock-out
@@ -137,10 +143,10 @@ exports.voidLog = asyncHandler(async (req, res) => {
   if (log.ok) {
     const record = await Attendance.findOne({ employee: log.employee, date: log.date });
     const near = (t) => t && Math.abs(new Date(t) - log.at) < 60000; // the session this event created / closed
-    const session = record?.sessions.find((x) => isReg(x) && near(log.direction === 'entry' ? x.in : x.out));
+    const session = record?.sessions.find((x) => near(log.direction === 'entry' ? x.in : x.out));
     if (session) {
       if (log.direction === 'entry') record.sessions.splice(record.sessions.indexOf(session), 1); // sessions have no _id
-      else session.out = null;
+      else Object.assign(session, { out: null, reason: '', note: '' });
       if (!record.sessions.length && record.source === 'cctv') {
         await record.deleteOne();
       } else {

@@ -13,6 +13,7 @@ export default function EntryLog() {
   const { settings } = useAuth();
   const [date, setDate] = useState(todayInTz(settings.timezone));
   const [items, setItems] = useState(null);
+  const [photos, setPhotos] = useState({});
   const [fix, setFix] = useState(null); // event being corrected
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
@@ -20,7 +21,7 @@ export default function EntryLog() {
   const load = useCallback(() => {
     api
       .get('/access-logs', { params: { date } })
-      .then(({ data }) => setItems(data.items))
+      .then(({ data }) => { setItems(data.items); setPhotos(data.photos || {}); })
       .catch((e) => toast.error(errMsg(e)));
   }, [date]);
 
@@ -98,7 +99,7 @@ export default function EntryLog() {
                   <tr key={x._id} className={x.voidedAt ? 'row-voided' : ''}>
                     <td className="mono nowrap">{formatTime(x.at, settings.timezone)}</td>
                     <td>
-                      <PersonCell name={x.employee?.name || 'Deleted employee'} sub={x.employee?.employeeId} />
+                      <PersonCell name={x.employee?.name || 'Deleted employee'} sub={x.employee?.employeeId} photo={photos[x.employee?._id]} />
                     </td>
                     <td>
                       <span className={`badge ${x.direction === 'entry' ? 'badge-present' : 'badge-leave'}`}>

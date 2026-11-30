@@ -272,6 +272,14 @@ textarea { resize: vertical; width: 100%; }
 .row-dirty { background: #fffbeb !important; }
 .register input[type='time'] { width: 120px; padding: 7px 9px; }
 .register .remarks { width: 100%; min-width: 140px; padding: 7px 10px; }
+.rp-week-box { position: relative; display: block; }
+.rp-week-box input[type=text] { min-width: 215px; cursor: pointer; }
+.rp-week-pick { position: absolute; left: 0; bottom: 0; width: 100%; height: 0; padding: 0; border: 0; opacity: 0; pointer-events: none; }
+.src { display: inline-block; padding: 3px 9px; border-radius: 6px; font-size: 12px; font-weight: 600; white-space: nowrap; background: #f1f2f5; color: #6b7280; }
+.src-admin { background: #eef0f4; color: #374151; }
+.src-cctv { background: #dcfce7; color: #166534; }
+.src-self { background: #e5f1fb; color: #1f6aa5; }
+.src-leave { background: #fdf1df; color: #a35c0a; }
 
 .person { display: flex; align-items: center; gap: 10px; }
 .person-name { font-weight: 600; }
@@ -701,6 +709,8 @@ input:focus, select:focus, textarea:focus { border-color: var(--primary); box-sh
 .ed-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .ed-table th { background: #ecf8f1; text-align: left; font-weight: 500; color: #3b3b42; padding: 11px 14px; white-space: nowrap; }
 .ed-table td { padding: 11px 14px; border-top: 1px solid #f0f0f4; }
+.ed-table.dense th, .ed-table.dense td { padding: 10px 7px; font-size: 12.5px; }
+.ed-table.dense th { white-space: normal; line-height: 1.25; }
 .ed-pill-btn { background: none; border: 0; padding: 0; cursor: pointer; }
 .ed-status { display: inline-block; min-width: 74px; text-align: center; padding: 5px 14px; border-radius: 999px; font-size: 12.5px; font-weight: 500; }
 .ed-status.paid { border: 1.5px solid var(--ed-purple); color: var(--ed-purple); background: #fff; }
@@ -722,6 +732,22 @@ input:focus, select:focus, textarea:focus { border-color: var(--primary); box-sh
 .ed-files div { display: flex; align-items: center; gap: 6px; }
 .ed-upload { width: 100%; background: var(--ed-ink); color: #fff; border: 0; border-radius: 999px; padding: 11px; font-size: 13.5px; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 .ed-upload:hover { background: #072b20; }
+.ed-details .details > div { gap: 12px; padding: 8px 0; font-size: 13px; border-bottom-color: rgba(0,0,0,.06); }
+.ed-details .details dt { flex-shrink: 0; }
+.ed-details .details dd { text-align: right; overflow-wrap: anywhere; }
+.ed-newleave h3 { margin-bottom: 10px; }
+.ed-newleave-opt { display: flex; align-items: center; gap: 8px; width: 100%; padding: 10px 12px; margin-top: 6px; border: 1px solid rgba(0,0,0,.08); border-radius: 10px; background: #fff; font: inherit; font-size: 13px; font-weight: 600; color: inherit; cursor: pointer; text-align: left; }
+.ed-newleave-opt:hover, .ed-newleave-opt:has(input:checked) { border-color: var(--primary); color: var(--primary); }
+.ed-newleave-opt input { accent-color: var(--primary); margin: 0; }
+.ed-newleave .lv-types { gap: 0; }
+.ed-newleave .form-grid { grid-template-columns: 1fr; gap: 0; }
+.ed-newleave .form-grid > * { grid-column: 1 / -1; min-width: 0; }
+.ed-newleave .field { margin-bottom: 10px; }
+.ed-pay-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ed-pay-pair input { min-width: 0; width: 100%; }
+.lv-form .lv-hours { display: none; }
+.lv-form:has([name="type"] [value="Permission"]:checked, input[name="type"][value="Permission"]:checked) .lv-hours { display: flex; }
+.lv-form:has([name="type"] [value="Permission"]:checked, input[name="type"][value="Permission"]:checked) .lv-days { display: none; }
 .ed-docs.full { background: #f4faf6; }
 
 .ed-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
@@ -843,7 +869,50 @@ input:focus, select:focus, textarea:focus { border-color: var(--primary); box-sh
     '2026-11-24': 'Guru Tegh Bahadur Martyrdom Day', '2026-12-25': 'Christmas', '2027-01-26': 'Republic Day',
   };
   const STATUSES = ['Present', 'Late', 'Half-day', 'Absent', 'Leave'];
-  const LEAVE_TYPES = ['Casual', 'Sick', 'Earned', 'Unpaid', 'Other'];
+  // [stored value, label]; 'Permission' is hourly time off on one day
+  const LEAVE_TYPES = [['Casual', 'Casual leave'], ['Sick', 'Sick leave'], ['Personal', 'Personal leave'], ['Emergency', 'Emergency leave'], ['Unpaid', 'Unpaid leave'], ['Permission', 'Permission (hourly)'], ['Other', 'Others']];
+  const leaveLen = (l) => (l.type === 'Permission' ? `${l.hours} h` : l.days);
+  // Form fields for a leave / permission request; CSS (.lv-form:has) swaps date range ↔ times for Permission
+  // asList: show the types as a pick list (side panel) instead of a dropdown
+  const leaveFields = (type, t, asList = false) => `<div class="form-grid lv-form">
+    ${asList
+      ? `<div class="field span-2 lv-types" role="radiogroup" aria-label="Leave type">${LEAVE_TYPES.map(([v, lbl]) => `<label class="ed-newleave-opt"><input type="radio" name="type" value="${v}" ${v === type ? 'checked' : ''}> ${lbl}</label>`).join('')}</div>`
+      : `<label class="field span-2"><span>Leave type</span><select name="type">${LEAVE_TYPES.map(([v, lbl]) => `<option value="${v}" ${v === type ? 'selected' : ''}>${lbl}</option>`).join('')}</select></label>`}
+    <label class="field lv-days"><span>From</span><input type="date" name="from" value="${t}"></label>
+    <label class="field lv-days"><span>To</span><input type="date" name="to" value="${t}"></label>
+    <label class="field span-2 lv-hours"><span>Date</span><input type="date" name="date" value="${t}"></label>
+    <label class="field lv-hours"><span>From time</span><input type="time" name="fromTime" value="10:00"></label>
+    <label class="field lv-hours"><span>To time</span><input type="time" name="toTime" value="12:00"></label>
+    <label class="field span-2"><span>Reason (optional)</span><textarea name="reason" rows="3" maxlength="500"></textarea></label></div>`;
+  // Validates the form data; returns a new leave record, or an error message string
+  function makeLeave(empId, d) {
+    if (!LEAVE_TYPES.some(([v]) => v === d.type)) return 'Invalid leave type';
+    const l = { id: uid(), empId, type: d.type, days: 0, hours: 0, reason: (d.reason || '').trim(), status: 'Pending', comment: '', createdAt: Date.now(), reviewedBy: '' };
+    if (d.type === 'Permission') {
+      if (!d.date || !d.fromTime || !d.toTime) return 'Please pick the date and times';
+      const mins = toMin(d.toTime) - toMin(d.fromTime);
+      if (mins <= 0) return 'End time must be after start time';
+      if (mins > 480) return 'Permission cannot exceed 8 hours; use a leave type instead';
+      Object.assign(l, { from: d.date, to: d.date, fromTime: d.fromTime, toTime: d.toTime, hours: Math.round(mins / 6) / 10 });
+    } else {
+      if (!d.from || !d.to || d.to < d.from) return 'End date cannot be before start date';
+      l.days = workingDays(d.from, d.to).length;
+      if (!l.days) return 'Selected range has no working days';
+      Object.assign(l, { from: d.from, to: d.to });
+    }
+    // a permission only clashes with full-day leave on that day
+    if (db.leaves.some((x) => x.empId === empId && ['Pending', 'Approved'].includes(x.status) && x.from <= l.to && x.to >= l.from && !(l.type === 'Permission' && x.type === 'Permission'))) return 'There is already a leave request overlapping these dates';
+    return l;
+  }
+  let edLeaveEdit = null; // id of the time off being edited in the side form
+  // Approved full-day leave marks the attendance register (not days actually worked, not hourly permissions)
+  function markLeaveDays(l) {
+    if (l.type === 'Permission') return;
+    workingDays(l.from, l.to).forEach((d) => {
+      const k = `${l.empId}|${d}`;
+      if (!db.att[k]?.checkIn) db.att[k] = { status: 'Leave', checkIn: null, checkOut: null, workMinutes: 0, remarks: `${l.type} leave`, source: 'leave' };
+    });
+  }
   const OT_REASONS = ['Worked extra time (overtime)', 'Leaving early', 'Forgot to clock out', 'Site / client visit', 'Other'];
   const COLORS = { Present: '#16a34a', Late: '#f59e0b', 'Half-day': '#6366f1', Absent: '#ef4444', Leave: '#0ea5e9', 'Not marked': '#cbd5e1' };
   const KEY = 'attendpro-demo-v3';
@@ -1075,6 +1144,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--primary); box-sh
     return seed();
   }
   let db = loadDb();
+  db.payroll = db.payroll || {}; // HR-entered payroll per "empId|YYYY-MM" (overrides the calculated figures)
   // Admin-only access: force the admin credentials (also on data saved before this change) and drop any non-admin session
   const ADMIN_EMAIL = 'admin@gmail.com', ADMIN_PASSWORD = 'admin@0000';
   db.users.forEach((x) => { if (x.role === 'admin') { x.email = ADMIN_EMAIL; x.password = ADMIN_PASSWORD; } });
@@ -1108,8 +1178,10 @@ input:focus, select:focus, textarea:focus { border-color: var(--primary); box-sh
     setTimeout(() => el.remove(), 3200);
   }
   const badge = (s) => (s ? `<span class="badge badge-${cls(s)}">${esc(s === 'Half-day' ? 'Half Day' : s)}</span>` : '<span class="badge badge-muted">Not marked</span>');
-  const avatar = (n, size = 34, extra = '') => `<span class="avatar ${extra}" style="width:${size}px;height:${size}px;font-size:${size * 0.4}px">${esc(initials(n))}</span>`;
-  const person = (n, sub) => `<div class="person">${avatar(n)}<div><div class="person-name">${esc(n)}</div>${sub ? `<div class="person-sub">${esc(sub)}</div>` : ''}</div></div>`;
+  const avatar = (n, size = 34, extra = '', photo = '') => (/^data:image\/(jpeg|png|webp);base64,/.test(photo)
+    ? `<img class="avatar ${extra}" src="${esc(photo)}" alt="${esc(n)}" style="width:${size}px;height:${size}px;object-fit:cover">`
+    : `<span class="avatar ${extra}" style="width:${size}px;height:${size}px;font-size:${size * 0.4}px">${esc(initials(n))}</span>`);
+  const person = (n, sub, photo) => `<div class="person">${avatar(n, 34, '', photo)}<div><div class="person-name">${esc(n)}</div>${sub ? `<div class="person-sub">${esc(sub)}</div>` : ''}</div></div>`;
   const statCard = (i, label, value, sub, tone) => `<div class="stat-card"><div class="stat-icon tone-${tone}">${ic(i)}</div><div><div class="stat-label">${label}</div><div class="stat-value">${value}</div>${sub ? `<div class="stat-sub">${sub}</div>` : ''}</div></div>`;
   const wsStat = (i, value, label, sub, tone) => `<div class="ws-stat"><div class="ws-stat-icon tone-${tone}">${ic(i)}</div><div><div class="ws-stat-value">${value}</div><div class="ws-stat-label">${label}</div>${sub ? `<div class="ws-stat-sub">${sub}</div>` : ''}</div></div>`;
   const header = (title, sub, actions = '') => `<div class="page-header"><div><h1>${title}</h1>${sub ? `<p>${sub}</p>` : ''}</div>${actions ? `<div class="page-actions">${actions}</div>` : ''}</div>`;
@@ -1130,7 +1202,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--primary); box-sh
   const NAV = {
     admin: [
       ['My Workspace', [['workspace', 'My Workspace', 'badge']]],
-      ['Administration', [['dashboard', 'Dashboard', 'dashboard'], ['employees', 'Employees', 'users'], ['employee-dashboard', 'Employee Dashboard', 'idcard'], ['register', 'Attendance Register', 'clipboard'], ['team-timesheets', 'Team Timesheets', 'clock'], ['kiosk', 'Attendance Kiosk', 'tablet'], ['leaves', 'Leave Requests', 'calX'], ['reports', 'Reports', 'chart']]],
+      ['Administration', [['dashboard', 'Dashboard', 'dashboard'], ['employees', 'Employees', 'users'], ['employee-dashboard', 'Employee Dashboard', 'idcard'], ['register', 'Attendance Register', 'clipboard'], ['team-timesheets', 'Team Timesheets', 'clock'], ['leaves', 'Leave Requests', 'calX'], ['reports', 'Reports', 'chart']]],
       ['Account', [['profile', 'My Profile', 'user']]],
     ],
     employee: [
@@ -1146,7 +1218,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--primary); box-sh
   function currentView() {
     const items = navFlat(me().role);
     const h = location.hash.slice(1);
-    return items.some((n) => n[0] === h && n[0] !== 'kiosk') ? h : items[me().role === 'admin' ? 1 : 0][0];
+    return items.some((n) => n[0] === h) ? h : items[me().role === 'admin' ? 1 : 0][0];
   }
 
   function renderShell(u) {
@@ -1159,6 +1231,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--primary); box-sh
           ${NAV[u.role].map(([sec, items]) => `<div class="nav-section">${sec}</div>${items.map(([k, label, i]) => `<a href="#${k}" class="nav-link" data-nav="${k}">${ic(i)}<span>${label}</span></a>`).join('')}`).join('')}
         </nav>
         <div class="side-user">${avatar(u.name, 30, 'avatar-brand')}<div class="side-user-text"><div class="side-user-name">${esc(u.name)}</div><div class="side-user-role">${u.role === 'admin' ? 'Administrator' : 'Employee'}</div></div>
+          <button class="icon-btn side-logout" data-act="edit-profile" title="Edit profile" aria-label="Edit profile">${ic('edit', 'icon icon-sm')}</button>
           <button class="icon-btn side-logout" data-act="logout" title="Sign out">${ic('logout', 'icon icon-sm')}</button></div>
       </aside>
       <div class="sidebar-backdrop" id="sb-backdrop" data-act="close-menu" style="display:none"></div>
@@ -1177,7 +1250,6 @@ input:focus, select:focus, textarea:focus { border-color: var(--primary); box-sh
     charts.forEach((c) => c.destroy()); charts = [];
     clearInterval(timer);
     closeModal();
-    if (location.hash === '#kiosk') { shellRole = null; renderKiosk(); return; }
     const u = me();
     if (!u) { shellRole = null; renderLogin(); return; }
     syncToday();
@@ -1208,7 +1280,6 @@ input:focus, select:focus, textarea:focus { border-color: var(--primary); box-sh
         <label class="field"><span>Email address</span><div class="input-icon">${ic('user', 'icon icon-sm')}<input name="email" type="email" placeholder="you@company.com" autocomplete="username"></div></label>
         <label class="field"><span>Password</span><div class="input-icon">${ic('key', 'icon icon-sm')}<input name="password" type="password" placeholder="••••••••" autocomplete="current-password"></div></label>
         <button class="btn btn-primary btn-block btn-lg">Sign in</button>
-        <button type="button" class="btn btn-kiosk btn-block" data-act="kiosk-open">${ic('tablet', 'icon icon-sm')} Open Attendance Kiosk</button>
         <p class="center" style="margin-top:14px"><button type="button" class="reset-link" data-act="reset">Reset demo data</button></p>
       </form></section></div>`;
   }
@@ -1456,7 +1527,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--primary); box-sh
     return `<div class="card flush"><div class="card-head padded"><div><h3>My leave requests</h3><span class="muted small">${approved} approved day(s) · ${pending} pending request(s)</span></div>
       <button class="btn btn-primary" data-act="leave-new">${ic('plus', 'icon icon-sm')} Apply for Leave</button></div>
       ${items.length ? `<div class="table-wrap"><table class="table ws-table"><thead><tr><th>Type</th><th>From</th><th>To</th><th>Days</th><th>Reason</th><th>Status</th><th>HR comment</th><th></th></tr></thead><tbody>
-        ${items.map((l) => `<tr><td>${l.type}</td><td>${fmtDate(l.from)}</td><td>${fmtDate(l.to)}</td><td>${l.days}</td><td class="wrap">${esc(l.reason)}</td><td>${leaveBadge(l.status)}</td><td class="muted">${esc(l.comment || '—')}</td>
+        ${items.map((l) => `<tr><td>${l.type}</td><td>${fmtDate(l.from)}</td><td>${fmtDate(l.to)}</td><td>${leaveLen(l)}</td><td class="wrap">${esc(l.reason)}</td><td>${leaveBadge(l.status)}</td><td class="muted">${esc(l.comment || '—')}</td>
           <td class="right">${l.status === 'Pending' ? `<button class="btn btn-ghost btn-sm" data-act="leave-cancel" data-id="${l.id}">${ic('ban', 'icon icon-sm')} Cancel</button>` : ''}</td></tr>`).join('')}
       </tbody></table></div>` : empty('No leave requests yet', 'Use “Apply for Leave” to submit your first request.')}</div>`;
   }
@@ -1540,7 +1611,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--primary); box-sh
       <div class="grid-2">
         <div class="card"><div class="card-head"><h3>Recent check-ins</h3><a href="#team-timesheets" class="link small">Team timesheets →</a></div>
           ${recent.length ? `<table class="table"><thead><tr><th>Employee</th><th>In</th><th>Out</th><th>Status</th></tr></thead><tbody>
-          ${recent.map(({ e, r }) => `<tr><td>${person(e.name, e.department)}</td><td>${r.checkIn}</td><td>${r.checkOut || (r.sessions?.some((s) => !s.out) ? '<span class="live">working</span>' : '—')}</td><td>${badge(r.status)}</td></tr>`).join('')}</tbody></table>` : empty('No check-ins yet today')}
+          ${recent.map(({ e, r }) => `<tr><td>${person(e.name, e.department, e.photo)}</td><td>${r.checkIn}</td><td>${r.checkOut || (r.sessions?.some((s) => !s.out) ? '<span class="live">working</span>' : '—')}</td><td>${badge(r.status)}</td></tr>`).join('')}</tbody></table>` : empty('No check-ins yet today')}
         </div>
         <div class="card"><div class="card-head"><h3>Departments today</h3></div><div class="dept-list">
           ${[...deptMap.values()].sort((a, b) => b.total - a.total).map((d) => `<div class="dept-row"><div class="dept-top"><span class="dept-name">${esc(d.d)}</span><span class="muted small">${d.present}/${d.total} present · ${d.leave} leave · ${d.absent} absent</span></div><div class="progress"><span style="width:${d.total ? Math.round((d.present / d.total) * 100) : 0}%"></span></div></div>`).join('')}
@@ -1548,7 +1619,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--primary); box-sh
       </div>
       ${pending.length ? `<div class="card"><div class="card-head"><h3>Pending leave requests</h3><a href="#leaves" class="link small">Review all →</a></div>
         <table class="table"><thead><tr><th>Employee</th><th>Type</th><th>Dates</th><th>Days</th></tr></thead><tbody>
-        ${pending.map((l) => { const e = byId(l.empId); return `<tr><td>${person(e?.name || 'Deleted', e?.employeeId)}</td><td>${l.type}</td><td>${fmtDate(l.from)} – ${fmtDate(l.to)}</td><td>${l.days}</td></tr>`; }).join('')}
+        ${pending.map((l) => { const e = byId(l.empId); return `<tr><td>${person(e?.name || 'Deleted', e?.employeeId, e?.photo)}</td><td>${l.type}</td><td>${fmtDate(l.from)} – ${fmtDate(l.to)}</td><td>${leaveLen(l)}</td></tr>`; }).join('')}
         </tbody></table></div>` : ''}`;
 
     if (!window.Chart) return;
@@ -1582,7 +1653,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--primary); box-sh
       const r = getAtt(e.id, ttDate);
       const live = ttDate === t && r?.sessions ? Math.round(workedSecToday(r) / 60) : r?.workMinutes || 0;
       tot += live; ot += r?.otMinutes || 0;
-      return `<tr><td>${person(e.name, `${e.employeeId} · ${e.department}`)}</td><td>${cell(r, SHIFTS[0])}</td><td>${cell(r, SHIFTS[1])}</td><td class="num">${live ? hm(live) : '—'}</td><td class="num">${r?.otMinutes ? hm(r.otMinutes) : '—'}</td><td>${r?.sessions?.some((s) => !s.out) ? '<span class="badge badge-working">Working</span> ' : ''}${badge(r?.status)}</td></tr>`;
+      return `<tr><td>${person(e.name, `${e.employeeId} · ${e.department}`, e.photo)}</td><td>${cell(r, SHIFTS[0])}</td><td>${cell(r, SHIFTS[1])}</td><td class="num">${live ? hm(live) : '—'}</td><td class="num">${r?.otMinutes ? hm(r.otMinutes) : '—'}</td><td>${r?.sessions?.some((s) => !s.out) ? '<span class="badge badge-working">Working</span> ' : ''}${badge(r?.status)}</td></tr>`;
     }).join('');
     c.innerHTML = `${header('Team Timesheets', `${fmtDate(ttDate, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}${isHoliday(ttDate) ? ` · Holiday: ${esc(isHoliday(ttDate))}` : ''}`,
       `<div class="date-nav"><button class="icon-btn" data-act="tt-shift" data-n="-1">${ic('left')}</button><input type="date" id="tt-date" value="${ttDate}" max="${t}"><button class="icon-btn" data-act="tt-shift" data-n="1" ${ttDate >= t ? 'disabled' : ''}>${ic('right')}</button></div>`)}
@@ -1593,7 +1664,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--primary); box-sh
   /* ===================== Admin: employees ===================== */
   const empF = { q: '', dept: '', status: '' };
   function viewEmployees(c) {
-    c.innerHTML = `${header('Employees', `${emps().length} employees in the directory`, `<button class="btn btn-primary" data-act="emp-new">${ic('plus', 'icon icon-sm')} Add Employee</button>`)}
+    c.innerHTML = `${header('Employees', `${emps().length} employees in the directory`, `<button class="btn btn-primary" data-act="emp-new">${ic('plus', 'icon icon-sm')} Add New Employee</button>`)}
       <div class="card"><div class="toolbar">
         <div class="input-icon grow">${ic('search', 'icon icon-sm')}<input data-empf="q" placeholder="Search by name, email, ID or designation…" value="${esc(empF.q)}"></div>
         <select data-empf="dept"><option value="">All departments</option>${departments().map((d) => `<option ${empF.dept === d ? 'selected' : ''}>${esc(d)}</option>`).join('')}</select>
@@ -1606,27 +1677,63 @@ input:focus, select:focus, textarea:focus { border-color: var(--primary); box-sh
     const list = emps().filter((e) => (!empF.dept || e.department === empF.dept) && (!empF.status || e.status === empF.status)
       && (!q || [e.name, e.email, e.employeeId, e.designation].some((v) => (v || '').toLowerCase().includes(q))))
       .sort((a, b) => a.name.localeCompare(b.name));
-    $('#emp-table').innerHTML = list.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>Employee</th><th>Emp ID</th><th>Department</th><th>Designation</th><th>Phone</th><th class="num">Monthly salary</th><th>Joined</th><th>Status</th><th class="right">Actions</th></tr></thead><tbody>
-      ${list.map((e) => `<tr><td><button class="link-btn" data-act="ed-open" data-id="${e.id}" title="Open employee dashboard">${person(e.name, e.email)}</button></td><td class="mono">${esc(e.employeeId)}</td><td>${esc(e.department || '—')}</td><td>${esc(e.designation || '—')}</td><td>${esc(e.phone || '—')}</td><td class="num">${e.salary ? money(e.salary) : '—'}</td><td>${fmtDate(e.joinDate)}</td>
-        <td><span class="badge ${e.status === 'active' ? 'badge-present' : 'badge-muted'}">${e.status === 'active' ? 'Active' : 'Inactive'}</span></td>
+    $('#emp-table').innerHTML = list.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>Employee ID</th><th>Employee Name</th><th>Department</th><th>Designation</th><th class="num">Salary (monthly)</th><th>Shift Timing</th><th>Employment Status</th><th class="right">Actions</th></tr></thead><tbody>
+      ${list.map((e) => `<tr><td class="mono">${esc(e.employeeId)}</td><td><button class="link-btn" data-act="ed-open" data-id="${e.id}" title="Open employee dashboard">${person(e.name, e.email, e.photo)}</button></td><td>${esc(e.department || '—')}</td><td>${esc(e.designation || '—')}</td>
+        <td class="num">${e.salary ? money(e.salary) : '—'}</td><td class="nowrap">${esc(shiftText(e.shift))}</td>
+        <td class="nowrap"><span class="badge badge-muted">${esc(e.employmentType || 'Full-time')}</span> <span class="badge ${e.status === 'active' ? 'badge-present' : 'badge-muted'}">${e.status === 'active' ? 'Active' : 'Inactive'}</span></td>
         <td class="right nowrap"><button class="icon-btn" title="Edit" data-act="emp-edit" data-id="${e.id}">${ic('edit', 'icon icon-sm')}</button><button class="icon-btn danger" title="Delete" data-act="emp-del" data-id="${e.id}">${ic('trash', 'icon icon-sm')}</button></td></tr>`).join('')}
       </tbody></table></div>` : empty('No employees found', 'Try a different search or add a new employee.');
   }
+  const EMPLOYMENT_TYPES = ['Full-time', 'Part-time', 'Contract', 'Intern', 'Probation'];
+  const shiftText = (k) => (k === 'morning' ? `${SHIFTS[0].label} · ${SHIFTS[0].start}–${SHIFTS[0].end}`
+    : k === 'afternoon' ? `${SHIFTS[1].label} · ${SHIFTS[1].start}–${SHIFTS[1].end}` : `Full day · ${SHIFTS[0].start}–${SHIFTS[1].end}`);
+  // Profile photo: shrink to a 160px square JPEG so it fits in browser storage
+  window.__pickPhoto = async (input) => {
+    const file = input.files?.[0]; input.value = '';
+    if (!file) return;
+    if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return toast('Choose a JPG, PNG or WebP photo', 'err');
+    try {
+      const bmp = await createImageBitmap(file);
+      const side = Math.min(bmp.width, bmp.height);
+      const c = document.createElement('canvas'); c.width = c.height = 160;
+      c.getContext('2d').drawImage(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, 0, 0, 160, 160);
+      const url = c.toDataURL('image/jpeg', 0.85);
+      const form = input.closest('form');
+      form.querySelector('[name=photo]').value = url;
+      form.querySelector('.photo-preview').innerHTML = avatar(form.querySelector('[name=name]').value || '?', 72, '', url);
+    } catch { toast('Could not read that photo', 'err'); }
+  };
+  window.__clearPhoto = (btn) => {
+    const form = btn.closest('form');
+    form.querySelector('[name=photo]').value = '';
+    form.querySelector('.photo-preview').innerHTML = avatar(form.querySelector('[name=name]').value || '?', 72);
+  };
   function empForm(e) {
     const v = (k) => esc(e?.[k] ?? '');
     openModal({
-      title: e ? 'Edit Employee' : 'Add Employee', width: 680,
+      title: e ? 'Edit Employee Details' : 'Add New Employee', width: 680,
       body: `<form data-form="employee" data-id="${e?.id || ''}"><div class="form-grid">
-        <label class="field"><span>Full name *</span><input name="name" value="${v('name')}" required></label>
+        <div class="field" style="grid-column:1/-1;display:flex;flex-direction:row;align-items:center;gap:14px">
+          <span class="photo-preview">${avatar(e?.name || '?', 72, '', e?.photo || '')}</span>
+          <div><label class="btn btn-ghost btn-sm" style="cursor:pointer">Upload photo<input type="file" accept="image/jpeg,image/png,image/webp" hidden onchange="__pickPhoto(this)"></label>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="__clearPhoto(this)">Remove</button>
+          <div class="muted small">Profile picture shown before the employee's name.</div></div>
+          <input type="hidden" name="photo" value="${v('photo')}">
+        </div>
+        <label class="field"><span>Employee name *</span><input name="name" value="${v('name')}" required></label>
         <label class="field"><span>Employee ID *</span><input name="employeeId" value="${v('employeeId')}" placeholder="EMP013" required></label>
+        <label class="field"><span>Gender</span><select name="gender">${['', 'Male', 'Female', 'Other'].map((g) => `<option value="${g}" ${(e?.gender || '') === g ? 'selected' : ''}>${g || 'Select…'}</option>`).join('')}</select></label>
+        <label class="field"><span>Date of birth</span><input name="dob" type="date" value="${v('dob')}"></label>
         <label class="field"><span>Email *</span><input name="email" type="email" value="${v('email')}" required></label>
-        <label class="field"><span>Phone</span><input name="phone" value="${v('phone')}"></label>
+        <label class="field"><span>Mobile number</span><input name="phone" type="tel" value="${v('phone')}" placeholder="98765 43210"></label>
+        <label class="field" style="grid-column:1/-1"><span>Address</span><textarea name="address" rows="2" maxlength="300">${v('address')}</textarea></label>
         <label class="field"><span>Department</span><input name="department" list="dept-list" value="${v('department')}"><datalist id="dept-list">${departments().map((d) => `<option value="${esc(d)}">`).join('')}</datalist></label>
         <label class="field"><span>Designation</span><input name="designation" value="${v('designation')}"></label>
         <label class="field"><span>Monthly salary (₹)</span><input name="salary" type="number" min="0" step="500" value="${v('salary')}"></label>
         <label class="field"><span>Joining date</span><input name="joinDate" type="date" value="${v('joinDate')}"></label>
+        <label class="field"><span>Shift timing</span><select name="shift">${['full', 'morning', 'afternoon'].map((k) => `<option value="${k}" ${(e?.shift || 'full') === k ? 'selected' : ''}>${esc(shiftText(k))}</option>`).join('')}</select></label>
+        <label class="field"><span>Employment type</span><select name="employmentType">${EMPLOYMENT_TYPES.map((t) => `<option ${(e?.employmentType || 'Full-time') === t ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
         <label class="field"><span>Status</span><select name="status"><option value="active">Active</option><option value="inactive" ${e?.status === 'inactive' ? 'selected' : ''}>Inactive</option></select></label>
-        <label class="field"><span>Kiosk PIN (4 digits)</span><input name="pin" inputmode="numeric" maxlength="4" pattern="\\d{4}" value="${v('pin') || '1234'}"></label>
         <label class="field"><span>${e ? 'Reset password (optional)' : 'Login password *'}</span><input name="password" type="password" minlength="8" placeholder="Minimum 8 characters" autocomplete="new-password"></label>
       </div><div class="modal-foot inline"><button type="button" class="btn btn-ghost" data-act="modal-close">Cancel</button><button class="btn btn-primary">${e ? 'Save changes' : 'Add employee'}</button></div></form>`,
     });
@@ -1642,7 +1749,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--primary); box-sh
     regEdits = {}; regDirty = new Set();
     regEmps().forEach((e) => {
       const r = getAtt(e.id, regDate);
-      regEdits[e.id] = { status: r?.status || '', checkIn: r?.checkIn || '', checkOut: r?.checkOut || '', remarks: r?.remarks || '', live: !!r?.sessions?.some((s) => !s.out) };
+      regEdits[e.id] = { status: r?.status || '', checkIn: r?.checkIn || '', checkOut: r?.checkOut || '', remarks: r?.remarks || '', workMinutes: r?.workMinutes || 0, source: r?.source || '', live: !!r?.sessions?.some((s) => !s.out) };
     });
   }
   function viewRegister(c) {
@@ -1672,14 +1779,23 @@ input:focus, select:focus, textarea:focus { border-color: var(--primary); box-sh
   function renderRegTable() {
     const q = regQ.trim().toLowerCase();
     const list = regEmps().filter((e) => !q || [e.name, e.employeeId, e.department].some((v) => (v || '').toLowerCase().includes(q)));
-    $('#reg-table').innerHTML = list.length ? `<div class="table-wrap"><table class="table register"><thead><tr><th>Employee</th><th>Status</th><th>Check in</th><th>Check out</th><th>Remarks</th></tr></thead><tbody>
+    $('#reg-table').innerHTML = list.length ? `<div class="table-wrap"><table class="table register"><thead><tr><th>Employee</th><th>Status</th><th>Check in</th><th>Check out</th><th>Working Hours</th><th>Late Minutes</th><th>Attendance Type</th><th>Remarks</th></tr></thead><tbody>
       ${list.map((e) => {
         const x = regEdits[e.id];
         const noT = !x.status || x.status === 'Absent' || x.status === 'Leave';
-        return `<tr class="${regDirty.has(e.id) ? 'row-dirty' : ''}" id="row-${e.id}"><td>${person(e.name, `${e.employeeId} · ${e.department}`)}${x.live && !regDirty.has(e.id) ? '<span class="badge badge-working" style="margin-top:4px">Working now</span>' : ''}</td>
+        const ci = noT ? null : toMin(x.checkIn), co = noT ? null : toMin(x.checkOut);
+        const work = ci != null && co != null && co > ci ? co - ci : regDirty.has(e.id) ? 0 : x.workMinutes;
+        const start = toMin((e.shift === 'afternoon' ? SHIFTS[1] : SHIFTS[0]).start);
+        const late = ci != null && ci - start > GRACE ? ci - start : 0;
+        const type = regDirty.has(e.id) ? 'admin' : x.source;
+        const typeTxt = { cctv: 'CCTV · Auto-detected', admin: 'Manual', self: 'Kiosk / Web', leave: 'Leave', system: 'System' }[type] || '—';
+        return `<tr class="${regDirty.has(e.id) ? 'row-dirty' : ''}" id="row-${e.id}"><td>${person(e.name, `${e.employeeId} · ${e.department}`, e.photo)}${x.live && !regDirty.has(e.id) ? '<span class="badge badge-working" style="margin-top:4px">Working now</span>' : ''}</td>
           <td><div class="status-picker">${STATUSES.map((s) => `<button type="button" class="pill pill-${cls(s)} ${x.status === s ? 'active' : ''}" data-act="reg-status" data-id="${e.id}" data-s="${s}">${s}</button>`).join('')}</div></td>
           <td><input type="time" data-reg="checkIn" data-id="${e.id}" value="${x.checkIn}" ${noT ? 'disabled' : ''}></td>
           <td><input type="time" data-reg="checkOut" data-id="${e.id}" value="${x.checkOut || ''}" ${noT ? 'disabled' : ''}></td>
+          <td class="nowrap">${work ? `${Math.floor(work / 60)}h ${String(work % 60).padStart(2, '0')}m` : '—'}</td>
+          <td class="nowrap">${late ? `${late} min` : '—'}</td>
+          <td class="nowrap"><span class="src src-${type || 'none'}">${typeTxt}</span></td>
           <td><input class="remarks" data-reg="remarks" data-id="${e.id}" value="${esc(x.remarks)}" placeholder="Optional"></td></tr>`;
       }).join('')}</tbody></table></div>` : empty('No active employees');
     renderRegChips();
@@ -1697,8 +1813,8 @@ input:focus, select:focus, textarea:focus { border-color: var(--primary); box-sh
     const items = db.leaves.filter((l) => leaveTabSel === 'All' || l.status === leaveTabSel).sort((a, b) => b.createdAt - a.createdAt);
     c.innerHTML = `${header('Leave Requests', 'Review and approve employee leave applications')}
       <div class="tabs">${['Pending', 'Approved', 'Rejected', 'All'].map((t) => `<button class="tab ${leaveTabSel === t ? 'active' : ''}" data-act="leave-tab" data-t="${t}">${t}${t === 'Pending' && pendingN ? `<span class="tab-count">${pendingN}</span>` : ''}</button>`).join('')}</div>
-      <div class="card">${items.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>Employee</th><th>Type</th><th>From</th><th>To</th><th>Days</th><th>Reason</th><th>Status</th><th class="right">Action</th></tr></thead><tbody>
-        ${items.map((l) => { const e = byId(l.empId); return `<tr><td>${person(e?.name || 'Deleted employee', [e?.employeeId, e?.department].filter(Boolean).join(' · '))}</td><td>${l.type}</td><td>${fmtDate(l.from)}</td><td>${fmtDate(l.to)}</td><td>${l.days}</td><td class="wrap">${esc(l.reason)}</td>
+      <div class="card">${items.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>Employee</th><th>Department</th><th>Type</th><th>From</th><th>To</th><th>Days</th><th>Reason</th><th>Request Date</th><th>Status</th><th class="right">Action</th></tr></thead><tbody>
+        ${items.map((l) => { const e = byId(l.empId); return `<tr><td>${person(e?.name || 'Deleted employee', [e?.employeeId, e?.department].filter(Boolean).join(' · '), e?.photo)}</td><td>${esc(e?.department || '—')}</td><td>${l.type}</td><td>${fmtDate(l.from)}</td><td>${fmtDate(l.to)}</td><td>${leaveLen(l)}</td><td class="wrap">${esc(l.reason)}</td><td class="nowrap">${l.createdAt ? fmtDate(new Date(l.createdAt).toLocaleDateString('en-CA')) : '—'}</td>
           <td>${leaveBadge(l.status)}${l.reviewedBy ? `<div class="muted small">by ${esc(l.reviewedBy)}</div>` : ''}</td>
           <td class="right nowrap">${l.status === 'Pending' ? `<button class="btn btn-success btn-sm" data-act="leave-review" data-id="${l.id}" data-s="Approved">${ic('check', 'icon icon-sm')} Approve</button> <button class="btn btn-danger-ghost btn-sm" data-act="leave-review" data-id="${l.id}" data-s="Rejected">${ic('x', 'icon icon-sm')} Reject</button>` : `<span class="muted small">${esc(l.comment || '—')}</span>`}</td></tr>`; }).join('')}
         </tbody></table></div>` : empty(`No ${leaveTabSel === 'All' ? '' : leaveTabSel.toLowerCase()} requests`)}</div>`;
@@ -1733,10 +1849,10 @@ input:focus, select:focus, textarea:focus { border-color: var(--primary); box-sh
       eachDay(from, to).forEach((d) => {
         const r = getAtt(e.id, d); if (!r) return;
         s[r.status] += 1; s.wm += r.workMinutes || 0; s.ot += r.otMinutes || 0; if (wdSet.has(d)) s.rec += 1;
-        details.push({ date: d, employeeId: e.employeeId, name: e.name, department: e.department || '-', status: r.status, checkIn: r.checkIn || '-', checkOut: r.checkOut || '-', workHours: hrs(r.workMinutes), otHours: hrs(r.otMinutes), remarks: r.remarks || (r.autoHalf && r.status === 'Half-day' ? 'Set automatically' : '') });
+        details.push({ date: d, employeeId: e.employeeId, name: e.name, photo: e.photo || '', department: e.department || '-', status: r.status, checkIn: r.checkIn || '-', checkOut: r.checkOut || '-', workHours: hrs(r.workMinutes), otHours: hrs(r.otMinutes), remarks: r.remarks || (r.autoHalf && r.status === 'Half-day' ? 'Set automatically' : '') });
       });
       const attended = s.Present + s.Late + 0.5 * s['Half-day'];
-      return { employeeId: e.employeeId, name: e.name, department: e.department || '-', present: s.Present, late: s.Late, halfDay: s['Half-day'], absent: s.Absent, leave: s.Leave,
+      return { employeeId: e.employeeId, name: e.name, photo: e.photo || '', department: e.department || '-', present: s.Present, late: s.Late, halfDay: s['Half-day'], absent: s.Absent, leave: s.Leave,
         notMarked: Math.max(0, wd.length - s.rec), workHours: hrs(s.wm), otHours: hrs(s.ot), attendancePct: wd.length ? Math.round((attended / wd.length) * 1000) / 10 : 0 };
     });
     details.sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name));
@@ -1745,21 +1861,23 @@ input:focus, select:focus, textarea:focus { border-color: var(--primary); box-sh
     return { type: p.type, label, from, to, workingDays: wd.length, employees: list.length, summary, details, totals };
   }
 
+  // "16-11-2026 to 22-11-2026": the Monday–Sunday week containing date s
+  const weekText = (s) => { if (!s) return ''; const dmy = (d) => d.split('-').reverse().join('-'); const { from, to } = weekRange(s); return `${dmy(from)} to ${dmy(to)}`; };
   function viewReports(c) {
     const t = today();
     const dateField = (label, key, extra = '') => `<label class="field compact"><span>${label}</span><input type="date" data-rp="${key}" value="${rp[key]}" ${extra}></label>`;
     let inputs = '';
-    if (rp.type === 'daily' || rp.type === 'weekly') inputs = dateField(rp.type === 'weekly' ? 'Any date in week' : 'Date', 'date', `max="${t}"`);
+    if (rp.type === 'daily') inputs = dateField('Date', 'date', `max="${t}"`);
+    // weekly: the box shows the whole week; clicking it opens the (hidden) date picker
+    if (rp.type === 'weekly') inputs = `<label class="field compact"><span>Any date in week</span><span class="rp-week-box"><input type="text" readonly id="rp-week" value="${weekText(rp.date)}" onclick="try{this.nextElementSibling.showPicker()}catch(e){this.nextElementSibling.focus()}"><input type="date" class="rp-week-pick" data-rp="date" value="${rp.date}" max="${t}" tabindex="-1" aria-hidden="true"></span></label>`;
     if (rp.type === 'monthly') inputs = `<label class="field compact"><span>Month</span><input type="month" data-rp="month" value="${rp.month}"></label>`;
     if (rp.type === 'custom') inputs = dateField('From', 'from') + dateField('To', 'to');
-    const empOpts = emps().filter((e) => !rp.dept || e.department === rp.dept).sort((a, b) => a.name.localeCompare(b.name));
     c.innerHTML = `${header('Attendance Reports', 'Generate daily, weekly and monthly reports and export them to Excel or PDF',
       `<button class="btn btn-ghost" data-act="export" data-k="excel">${ic('sheet', 'icon icon-sm')} Export Excel</button><button class="btn btn-ghost" data-act="export" data-k="pdf">${ic('file', 'icon icon-sm')} Export PDF</button>`)}
       <div class="card">
         <div class="segmented">${[['daily', 'Daily'], ['weekly', 'Weekly'], ['monthly', 'Monthly'], ['custom', 'Custom range']].map(([k, l]) => `<button class="${rp.type === k ? 'active' : ''}" data-act="rp-type" data-k="${k}">${l}</button>`).join('')}</div>
         <div class="toolbar wrap-row">${inputs}
           <label class="field compact"><span>Department</span><select data-rp="dept"><option value="">All departments</option>${departments().map((d) => `<option ${rp.dept === d ? 'selected' : ''}>${esc(d)}</option>`).join('')}</select></label>
-          <label class="field compact"><span>Employee</span><select data-rp="emp"><option value="">All employees</option>${empOpts.map((e) => `<option value="${e.id}" ${rp.emp === e.id ? 'selected' : ''}>${esc(e.name)} (${e.employeeId})</option>`).join('')}</select></label>
           <button class="btn btn-primary align-end" data-act="rp-run">${ic('play', 'icon icon-sm')} Generate</button>
         </div>
       </div><div id="rep-out"></div>`;
@@ -1775,11 +1893,11 @@ input:focus, select:focus, textarea:focus { border-color: var(--primary); box-sh
       <div class="tabs"><button class="tab ${repView === 'summary' ? 'active' : ''}" data-act="rep-view" data-v="summary">Employee summary</button><button class="tab ${repView === 'details' ? 'active' : ''}" data-act="rep-view" data-v="details">Day-wise details <span class="tab-count muted-count">${r.details.length}</span></button></div>
       <div class="card">${repView === 'summary'
         ? (r.summary.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>Employee</th><th>Department</th><th class="num">Present</th><th class="num">Late</th><th class="num">Half-day</th><th class="num">Absent</th><th class="num">Leave</th><th class="num">Not marked</th><th class="num">Work hrs</th><th class="num">OT hrs</th><th>Attendance</th></tr></thead><tbody>
-          ${r.summary.map((s) => `<tr><td>${person(s.name, s.employeeId)}</td><td>${esc(s.department)}</td><td class="num">${s.present}</td><td class="num">${s.late}</td><td class="num">${s.halfDay}</td><td class="num">${s.absent}</td><td class="num">${s.leave}</td><td class="num">${s.notMarked}</td><td class="num">${s.workHours}</td><td class="num">${s.otHours || '—'}</td>
+          ${r.summary.map((s) => `<tr><td>${person(s.name, s.employeeId, s.photo)}</td><td>${esc(s.department)}</td><td class="num">${s.present}</td><td class="num">${s.late}</td><td class="num">${s.halfDay}</td><td class="num">${s.absent}</td><td class="num">${s.leave}</td><td class="num">${s.notMarked}</td><td class="num">${s.workHours}</td><td class="num">${s.otHours || '—'}</td>
             <td><div class="pct"><div class="progress"><span class="${s.attendancePct < 75 ? 'low' : ''}" style="width:${Math.min(100, s.attendancePct)}%"></span></div><span>${s.attendancePct}%</span></div></td></tr>`).join('')}
           </tbody></table></div>` : empty('No employees match these filters'))
-        : (r.details.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>Date</th><th>Employee</th><th>Department</th><th>Check in</th><th>Check out</th><th class="num">Work hrs</th><th class="num">OT hrs</th><th>Status</th><th>Remarks</th></tr></thead><tbody>
-          ${r.details.map((d) => `<tr><td class="nowrap">${fmtDate(d.date)} <span class="muted small">${weekday(d.date)}</span></td><td>${person(d.name, d.employeeId)}</td><td>${esc(d.department)}</td><td>${d.checkIn}</td><td>${d.checkOut}</td><td class="num">${d.workHours || '—'}</td><td class="num">${d.otHours || '—'}</td><td>${badge(d.status)}</td><td class="muted">${esc(d.remarks || '—')}</td></tr>`).join('')}
+        : (r.details.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>Employee</th><th>Department</th><th>Check in</th><th>Check out</th><th class="num">Work hrs</th><th class="num">OT hrs</th><th>Status</th><th>Remarks</th></tr></thead><tbody>
+          ${r.details.map((d) => `<tr><td>${person(d.name, d.employeeId, d.photo)}</td><td>${esc(d.department)}</td><td>${d.checkIn}</td><td>${d.checkOut}</td><td class="num">${d.workHours || '—'}</td><td class="num">${d.otHours || '—'}</td><td>${badge(d.status)}</td><td class="muted">${esc(d.remarks || '—')}</td></tr>`).join('')}
           </tbody></table></div>` : empty('No attendance records in this period'))}</div>`;
   }
 
@@ -1892,7 +2010,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--primary); box-sh
     const rows = [['Email', u.email], ['Role', u.role === 'admin' ? 'Administrator' : 'Employee'], ['Employee ID', u.employeeId], ['Department', u.department], ['Designation', u.designation], ['Phone', u.phone], ['Joined', fmtDate(u.joinDate)]];
     c.innerHTML = `${header('My Profile', 'Your account details and security settings')}
       <div class="grid-2">
-        <div class="card"><div class="profile-head">${avatar(u.name, 64, 'avatar-brand')}<div><h3>${esc(u.name)}</h3><span class="muted">${esc(u.designation || '')}</span></div></div>
+        <div class="card"><div class="profile-head">${avatar(u.name, 64, 'avatar-brand')}<div style="flex:1"><h3>${esc(u.name)}</h3><span class="muted">${esc(u.designation || '')}</span></div><button class="btn btn-ghost" data-act="edit-profile">${ic('edit', 'icon icon-sm')} Edit profile</button></div>
           <dl class="details">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v || '—')}</dd></div>`).join('')}</dl>
           <p style="margin-top:18px"><button class="reset-link" data-act="reset">Reset demo data</button></p></div>
         <form class="card" data-form="password"><div class="card-head"><h3>${ic('key', 'icon icon-sm')} Change password</h3></div>
@@ -1914,6 +2032,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--primary); box-sh
   let edPayPage = 1;
   let edOpenFolder = null;
   let edAttMonth = today().slice(0, 7);
+  let edPayMonth = today().slice(0, 7); // month shown in the payroll entry form
 
   const edList = () => emps().filter((e) => e.status === 'active').sort((a, b) => a.name.localeCompare(b.name));
   const edEmp = () => byId(edEmpId) || edList()[0];
@@ -1953,7 +2072,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--primary); box-sh
     let vacSched = 0; let sickSched = 0;
     db.leaves.filter((l) => l.empId === e.id && ['Approved', 'Pending'].includes(l.status) && l.to > t).forEach((l) => {
       const days = workingDays(l.from > t ? l.from : addDays(t, 1), l.to).length;
-      if (l.type === 'Sick') sickSched += days; else vacSched += days;
+      if (l.type === 'Sick') sickSched += days; else if (l.type !== 'Permission') vacSched += days;
     });
     return {
       vacation: Math.max(0, LEAVE_ALLOWANCE.vacation - vacUsed) * 8, vacSched: vacSched * 8, vacUsed,
@@ -1968,13 +2087,39 @@ input:focus, select:focus, textarea:focus { border-color: var(--primary); box-sh
     return lastMonths(24).filter((ym) => ym >= join).reverse().map((ym, i) => {
       const p = payslip(e, ym);
       const { to } = monthRange(ym);
-      return { n: i + 1, ym, label: `${monthLabel(ym)} salary`, date: ym === cur ? '—' : fmtDate(to), amount: p.net, status: ym === cur ? 'Pending' : 'Paid' };
+      const k = p.c; const saved = db.payroll[`${e.id}|${ym}`];
+      const row = { n: i + 1, ym, label: `${monthLabel(ym)} salary`, date: ym === cur ? '—' : fmtDate(to), amount: p.net, status: ym === cur ? 'Pending' : 'Paid',
+        salary: p.gross, wd: p.wd, present: k.present + k.late + k.half, absent: k.absent, leave: k.leave, late: k.late, otH: Math.round(k.ot / 6) / 10 };
+      if (!saved) return row;
+      return { ...row, salary: saved.salary, wd: saved.wd, present: saved.present, absent: saved.absent, leave: saved.leave, late: saved.late, otH: saved.otH, amount: saved.net,
+        date: saved.issued ? fmtDate(saved.issued) : '—', status: saved.issued ? 'Paid' : 'Pending', saved: true };
     });
+  }
+
+  // Payroll entry form (Payroll tab side panel), pre-filled with the saved or calculated figures for the month
+  function edPayForm(e) {
+    const ym = edPayMonth;
+    const r = payrollRows(e).find((x) => x.ym === ym) || {};
+    const saved = db.payroll[`${e.id}|${ym}`];
+    const num = (label, name, v, step = 1) => `<label class="field"><span>${label}</span><input type="number" name="${name}" min="0" step="${step}" value="${v ?? 0}" required></label>`;
+    return `<form class="ed-docs ed-newleave ed-payform" data-form="ed-pay" data-id="${e.id}"><h3>Payroll details</h3><div class="form-grid">
+      <label class="field"><span>Pay month</span><input type="month" id="ed-pay-month" name="month" value="${ym}" max="${today().slice(0, 7)}" required></label>
+      <label class="field"><span>Employee ID</span><input value="${esc(e.employeeId || '')}" readonly></label>
+      ${num('Basic salary (₹)', 'salary', r.salary ?? e.salary ?? 0)}
+      <div class="ed-pay-pair">${num('Working days', 'wd', r.wd)}${num('Present days', 'present', r.present, 0.5)}</div>
+      <div class="ed-pay-pair">${num('Absent days', 'absent', r.absent, 0.5)}${num('Leave days', 'leave', r.leave, 0.5)}</div>
+      <div class="ed-pay-pair">${num('Late arrivals', 'late', r.late)}${num('Overtime hours', 'otH', r.otH, 0.1)}</div>
+      ${num('Net salary (₹)', 'net', r.amount)}
+      <label class="field"><span>Salary issued date</span><input type="date" name="issued" value="${saved ? saved.issued || '' : (r.status === 'Paid' ? monthRange(ym).to : '')}"></label>
+      </div><p class="muted small" style="margin:0 0 10px">${saved ? 'Saved by HR for this month.' : 'Calculated from attendance. Change any figure and save.'} Leave the issued date empty if not paid yet.</p>
+      <button class="btn btn-primary btn-block">${ic('check', 'icon icon-sm')} Save payroll</button>
+      ${saved ? `<button type="button" class="btn btn-ghost btn-block" style="margin-top:6px" data-act="ed-pay-reset" data-id="${e.id}" data-ym="${ym}">Use calculated figures</button>` : ''}</form>`;
   }
 
   const edPill = (s) => `<span class="ed-status ${s === 'Paid' ? 'paid' : 'pending'}">${s}</span>`;
 
-  function edPayrollTable(e, perPage = 5) {
+  // detailed: full payroll columns (Payroll tab); otherwise the short list (Overview)
+  function edPayrollTable(e, perPage = 5, detailed = false) {
     const rows = payrollRows(e);
     const pages = Math.max(1, Math.ceil(rows.length / perPage));
     if (edPayPage > pages) edPayPage = pages;
@@ -1987,8 +2132,8 @@ input:focus, select:focus, textarea:focus { border-color: var(--primary); box-sh
     return `<div class="ed-sec-head"><h3>Recent Payroll</h3>
         <div class="ed-pager">${nums.map((n) => (n === '…' ? '<span>…</span>' : `<button class="${n === edPayPage ? 'on' : ''}" data-act="ed-page" data-p="${n}">${n}</button>`)).join('')}
           <button data-act="ed-page" data-p="${Math.min(pages, edPayPage + 1)}" ${edPayPage >= pages ? 'disabled' : ''}>Next ${ic('right', 'icon icon-xs')}</button></div></div>
-      <div class="ed-table-wrap"><table class="ed-table"><thead><tr><th>№</th><th>Pay period</th><th>Date</th><th>Amount</th><th>Status</th></tr></thead><tbody>
-        ${view.length ? view.map((r) => `<tr><td>${r.n}</td><td>${r.label}</td><td>${r.date}</td><td>${money(r.amount)}</td><td><button class="ed-pill-btn" data-act="ed-slip" data-ym="${r.ym}">${edPill(r.status)}</button></td></tr>`).join('') : '<tr><td colspan="5" class="muted">No payroll yet</td></tr>'}
+      <div class="ed-table-wrap"><table class="ed-table ${detailed ? 'dense' : ''}"><thead><tr><th>№</th><th>Pay period</th>${detailed ? '<th>Employee ID</th><th>Basic salary</th><th>Working days</th><th>Present</th><th>Absent</th><th>Leave</th><th>Late</th><th>OT hours</th><th>Net salary</th><th>Issued on</th>' : '<th>Date</th><th>Amount</th>'}<th>Status</th></tr></thead><tbody>
+        ${view.length ? view.map((r) => `<tr><td>${r.n}</td><td>${detailed ? monthLabel(r.ym) : r.label}</td>${detailed ? `<td>${esc(e.employeeId || '—')}</td><td>${money(r.salary)}</td><td>${r.wd}</td><td>${r.present}</td><td>${r.absent}</td><td>${r.leave}</td><td>${r.late}</td><td>${r.otH}</td><td><strong>${money(r.amount)}</strong></td><td>${r.status === 'Paid' ? r.date : 'Not issued yet'}</td>` : `<td>${r.date}</td><td>${money(r.amount)}</td>`}<td><button class="ed-pill-btn" data-act="ed-slip" data-ym="${r.ym}">${edPill(r.status)}</button></td></tr>`).join('') : `<tr><td colspan="${detailed ? 13 : 5}" class="muted">No payroll yet</td></tr>`}
       </tbody></table></div>`;
   }
 
@@ -2030,13 +2175,13 @@ input:focus, select:focus, textarea:focus { border-color: var(--primary); box-sh
       <div class="ed-grid">
         <div class="ed-main">
           <div class="ed-person">
-            <span class="ed-avatar">${esc(initials(e.name))}</span>
+            ${/^data:image\/(jpeg|png|webp);base64,/.test(e.photo || '') ? `<img class="ed-avatar" src="${esc(e.photo)}" alt="${esc(e.name)}" style="object-fit:cover">` : `<span class="ed-avatar">${esc(initials(e.name))}</span>`}
             <div class="ed-person-text"><h2>${esc(e.name)}</h2><span>${esc(e.designation || '')} · ${esc(e.department || '')}</span></div>
             <div class="ed-person-actions"><button class="ed-btn-outline" data-act="ed-info">Info</button><button class="ed-btn-solid" data-act="ed-next">Next employee ${ic('right', 'icon icon-xs')}</button></div>
           </div>
           <div id="ed-body"></div>
         </div>
-        <aside class="ed-side">${edDocsPanel(e)}${edTiles(e)}</aside>
+        <aside class="ed-side">${edTab === 'overview' ? `<div class="ed-docs ed-details"><button class="btn btn-primary btn-sm" style="width:100%;justify-content:center;margin-bottom:14px" data-act="emp-edit" data-id="${e.id}">${ic('edit', 'icon icon-sm')} Add / Edit details</button><h3>Employee Details</h3>${edDetailsList(e)}</div>` : ''}${edTab === 'payroll' ? edPayForm(e) : ''}${edTab === 'timeoff' ? `<form class="ed-docs ed-newleave" data-form="ed-leave" data-id="${e.id}"><h3>${edLeaveEdit ? 'Edit time off' : 'New time off'}</h3>${leaveFields('Casual', today(), true)}<button class="btn btn-primary btn-block">${ic('check', 'icon icon-sm')} ${edLeaveEdit ? 'Update time off' : 'Save time off'}</button>${edLeaveEdit ? '<button type="button" class="btn btn-ghost btn-block" style="margin-top:6px" data-act="ed-leave-cancel">Cancel edit</button>' : ''}</form>` : ''}${edTiles(e)}</aside>
       </div></div>`;
     renderEdBody(e);
   }
@@ -2063,11 +2208,11 @@ input:focus, select:focus, textarea:focus { border-color: var(--primary); box-sh
       const items = db.leaves.filter((l) => l.empId === e.id).sort((a, x) => x.createdAt - a.createdAt);
       el.innerHTML = `<div class="ed-sec-head"><h3>Time off · ${today().slice(0, 4)}</h3></div>
         <div class="ed-mini-kpis"><div><strong>${b.vacUsed} / ${LEAVE_ALLOWANCE.vacation}</strong><span>Vacation days used</span></div><div><strong>${b.sickUsed} / ${LEAVE_ALLOWANCE.sick}</strong><span>Sick days used</span></div><div><strong>${(b.vacSched + b.sickSched) / 8}</strong><span>Days scheduled</span></div><div><strong>${b.absent}</strong><span>Absences</span></div></div>
-        <div class="ed-table-wrap"><table class="ed-table"><thead><tr><th>Type</th><th>From</th><th>To</th><th>Days</th><th>Reason</th><th>Status</th></tr></thead><tbody>
-        ${items.length ? items.map((l) => `<tr><td>${l.type}</td><td>${fmtDate(l.from)}</td><td>${fmtDate(l.to)}</td><td>${l.days}</td><td class="wrap">${esc(l.reason)}</td><td>${leaveBadge(l.status)}</td></tr>`).join('') : '<tr><td colspan="6" class="muted">No leave requests</td></tr>'}
+        <div class="ed-table-wrap"><table class="ed-table"><thead><tr><th>Type</th><th>From</th><th>To</th><th>Days</th><th>Reason</th><th>Status</th><th class="right">Action</th></tr></thead><tbody>
+        ${items.length ? items.map((l) => `<tr><td>${l.type}</td><td>${fmtDate(l.from)}</td><td>${fmtDate(l.to)}</td><td>${leaveLen(l)}</td><td class="wrap">${esc(l.reason)}</td><td>${leaveBadge(l.status)}</td><td class="right nowrap">${l.status === 'Pending' ? `<button class="icon-btn" title="Edit" data-act="ed-leave-edit" data-id="${l.id}">${ic('edit', 'icon icon-sm')}</button><button class="icon-btn danger" title="Delete" data-act="ed-leave-del" data-id="${l.id}">${ic('trash', 'icon icon-sm')}</button>` : '<span class="muted">—</span>'}</td></tr>`).join('') : '<tr><td colspan="7" class="muted">No leave requests</td></tr>'}
         </tbody></table></div>`;
     } else if (edTab === 'payroll') {
-      el.innerHTML = `${edPayrollTable(e, 10)}<p class="muted small" style="margin-top:10px">Click a status to view that month's salary slip. Monthly salary: ${money(e.salary || 0)}.</p>`;
+      el.innerHTML = `${edPayrollTable(e, 10, true)}<p class="muted small" style="margin-top:10px">Click a status to view that month's salary slip. Monthly salary: ${money(e.salary || 0)}.</p>`;
     } else if (edTab === 'documents') {
       el.innerHTML = edDocsPanel(e, true);
     }
@@ -2117,11 +2262,12 @@ input:focus, select:focus, textarea:focus { border-color: var(--primary); box-sh
     });
   }
 
+  const edDetailRows = (e) => [['Employee ID', e.employeeId], ['Full Name', e.name], ['Gender', e.gender], ['Date of Birth', e.dob ? fmtDate(e.dob) : ''], ['Mobile Number', e.phone], ['Email', e.email], ['Address', e.address], ['Department', e.department], ['Joining Date', e.joinDate ? fmtDate(e.joinDate) : ''], ['Salary', e.salary ? money(e.salary) + ' / month' : ''], ['Shift Timing', shiftText(e.shift)], ['Employment Status', (e.employmentType || 'Full-time') + ' · ' + (e.status === 'active' ? 'Active' : 'Inactive')]];
+  const edDetailsList = (e) => `<dl class="details">${edDetailRows(e).map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v || '—')}</dd></div>`).join('')}</dl>`;
   function edInfoModal(e) {
-    const rows = [['Employee ID', e.employeeId], ['Email', e.email], ['Phone', e.phone], ['Department', e.department], ['Designation', e.designation], ['Joined', fmtDate(e.joinDate)], ['Monthly salary', money(e.salary || 0)], ['Status', e.status === 'active' ? 'Active' : 'Inactive']];
     openModal({
       title: esc(e.name), width: 480,
-      body: `<dl class="details">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v || '—')}</dd></div>`).join('')}</dl>`,
+      body: edDetailsList(e),
       footer: `<button class="btn btn-ghost" data-act="modal-close">Close</button><button class="btn btn-primary" data-act="emp-edit" data-id="${e.id}">${ic('edit', 'icon icon-sm')} Edit details</button>`,
     });
   }
@@ -2139,101 +2285,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--primary); box-sh
   const VIEWS = { 'employee-dashboard': viewEmployeeDashboard, workspace: viewWorkspace, dashboard: viewDashboard, employees: viewEmployees, register: viewRegister, 'team-timesheets': viewTeam, leaves: viewLeaves, reports: viewReports, profile: viewProfile };
 
 
-  /* ===================== Attendance Kiosk: every person registers individually ===================== */
-  let kioskQ = '';
-  const kioskPeople = () => db.users.filter((u) => u.status === 'active').sort((a, b) => a.name.localeCompare(b.name));
-  function kioskStatus(u) {
-    const rec = getAtt(u.id, today());
-    const ph = dayPhase(u, rec);
-    const ses = rec?.sessions || [];
-    if (ph.ot) return ['OT running', 'k-ot'];
-    if (ph.phase === 'open') return [`Working · ${ph.shift.label}`, 'k-in'];
-    if (ph.phase === 'holiday') return ['Holiday', 'k-off'];
-    if (ph.phase === 'leave') return ['On leave', 'k-off'];
-    if (ph.phase === 'admin') return [`Marked ${rec.status}`, 'k-off'];
-    if (ses.some(isReg)) return [ph.phase === 'done' ? 'Day complete' : 'Clocked out', 'k-out'];
-    return ['Not clocked in', 'k-none'];
-  }
-  function renderKiosk() {
-    clearInterval(timer);
-    syncToday();
-    $('#app').innerHTML = `<div class="kiosk">
-      <header class="kiosk-head">
-        <div class="brand"><span class="brand-logo">${ic('calCheck')}</span><div><div class="brand-name">AttendPro</div><div class="brand-sub">Attendance Kiosk</div></div></div>
-        <div class="kiosk-clock"><div id="k-clock"></div><div>${fmtDate(today(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</div></div>
-        <button class="btn kiosk-exit" data-act="kiosk-exit">${ic('logout', 'icon icon-sm')} Exit kiosk</button>
-      </header>
-      <main class="kiosk-body">
-        <h1>Tap your name to register your attendance</h1>
-        <p>Each person clocks in, clocks out and logs OT for themselves with their own 4-digit PIN.</p>
-        <div class="input-icon kiosk-search">${ic('search', 'icon icon-sm')}<input id="k-q" placeholder="Search your name or employee ID…" value="${esc(kioskQ)}" autocomplete="off"></div>
-        <div class="kiosk-grid" id="k-grid"></div>
-        <p class="kiosk-note">Demo: everyone's PIN is <strong>1234</strong>. Admins can set a different PIN for each person on the Employees page.</p>
-      </main></div>`;
-    renderKioskGrid();
-    const tick = () => {
-      const el = $('#k-clock'); if (!el) return clearInterval(timer);
-      el.textContent = sim ? minToHH(Math.floor(nowMinF())) : new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true });
-      if (syncToday() && !modalOpen()) renderKioskGrid();
-    };
-    tick(); timer = setInterval(tick, 1000);
-  }
-  function renderKioskGrid() {
-    const g = $('#k-grid'); if (!g) return;
-    const q = kioskQ.trim().toLowerCase();
-    const list = kioskPeople().filter((u) => !q || [u.name, u.employeeId, u.department].some((v) => (v || '').toLowerCase().includes(q)));
-    g.innerHTML = list.length ? list.map((u) => {
-      const [label, cls] = kioskStatus(u);
-      return `<button class="kiosk-card" data-act="kiosk-pick" data-id="${u.id}">${avatar(u.name, 52, 'avatar-brand')}
-        <span class="kiosk-name">${esc(u.name)}</span><span class="kiosk-sub">${esc(u.employeeId || '')} · ${esc(u.department || '')}</span>
-        <span class="kiosk-status ${cls}">${label}</span></button>`;
-    }).join('') : empty('No one matches your search');
-  }
-  function kioskDots() {
-    const n = ($('#k-pin')?.value || '').length;
-    const d = $('#k-dots'); if (d) d.innerHTML = [0, 1, 2, 3].map((i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('');
-  }
-  function kioskPin(u) {
-    openModal({
-      title: `Hi ${esc(u.name.split(' ')[0])}, enter your PIN`, width: 360,
-      body: `<form data-form="kiosk-pin" data-id="${u.id}" class="kiosk-pin">
-        <div id="k-dots" class="k-dots"></div>
-        <input id="k-pin" name="pin" type="password" inputmode="numeric" maxlength="4" autocomplete="off" class="k-pin-input" aria-label="PIN">
-        <div id="k-err" class="tone-text-red small center"></div>
-        <div class="k-pad">${['1', '2', '3', '4', '5', '6', '7', '8', '9', 'del', '0'].map((k) => `<button type="button" data-act="kiosk-key" data-k="${k}" class="${k === 'del' ? 'k-del' : ''}">${k === 'del' ? '⌫' : k}</button>`).join('')}<button class="k-ok">OK</button></div>
-      </form>`,
-    });
-    kioskDots(); $('#k-pin').focus();
-  }
-  function kioskActions(u) {
-    const rec = getAtt(u.id, today());
-    const ph = dayPhase(u, rec);
-    const [label, cls] = kioskStatus(u);
-    const btn = (op, text, style, icon, disabled, why) => `<button class="k-act ${style}" data-act="kiosk-do" data-op="${op}" data-id="${u.id}" ${disabled ? 'disabled' : ''}>${ic(icon)}<span>${text}</span>${disabled && why ? `<small>${why}</small>` : ''}</button>`;
-    const shiftInfo = ph.phase === 'open' ? `On the ${ph.shift.label.toLowerCase()} shift since ${ph.session.in} · auto clock out at ${ph.shift.end}`
-      : ph.phase === 'clockable' ? `${ph.shift.label} shift ${ph.shift.start}–${ph.shift.end} is open`
-      : ph.shift ? `Next: ${ph.shift.label} shift, clock in opens at ${minToHH(toMin(ph.shift.start) - OPEN_EARLY)}` : 'All shifts for today have ended';
-    const otErr = otStartBlocker(u);
-    openModal({
-      title: esc(u.name), width: 460,
-      body: `<div class="k-who">${avatar(u.name, 46, 'avatar-brand')}<div><div class="muted small">${esc(u.employeeId || '')} · ${esc(u.designation || '')}</div><span class="kiosk-status ${cls}">${label}</span></div></div>
-        <p class="muted small" style="margin:12px 0 14px">${shiftInfo}${rec?.workMinutes ? ` · worked ${hm(rec.workMinutes)}` : ''}</p>
-        <div class="k-acts">
-          ${ph.phase === 'open' ? btn('out', 'Clock Out', 'k-red', 'logout') : btn('in', 'Clock In', 'k-green', 'login', ph.phase !== 'clockable', 'Not open now')}
-          ${ph.ot ? btn('otstop', `Stop OT (since ${ph.ot.in})`, 'k-purple', 'ot') : btn('otstart', 'Start OT', 'k-purple', 'ot', !!otErr, otErr)}
-        </div>`,
-      footer: '<button class="btn btn-ghost" data-act="modal-close">Done</button>',
-    });
-  }
-  function kioskDone(u, msg) {
-    openModal({
-      title: 'Attendance registered', width: 380,
-      body: `<div class="k-done">${ic('checkCircle')}<strong>${esc(u.name)}</strong><span>${esc(msg)}</span></div>`,
-    });
-    setTimeout(() => { if ($('.k-done')) closeModal(); }, 3000);
-  }
-
-  /* ===================== Clock & OT operations (shared by workspace and kiosk) ===================== */
+  /* ===================== Clock & OT operations  ===================== */
   function opClockIn(u) {
     const t = today(); const k = `${u.id}|${t}`;
     const ph = dayPhase(u, db.att[k]);
@@ -2344,6 +2396,16 @@ input:focus, select:focus, textarea:focus { border-color: var(--primary); box-sh
     'open-menu': () => { $('#sidebar').classList.add('open'); $('#sb-backdrop').style.display = 'block'; },
     'close-menu': () => { $('#sidebar').classList.remove('open'); $('#sb-backdrop').style.display = 'none'; },
     rerender: () => { render(); toast('Refreshed'); },
+    'edit-profile': () => {
+      const u = me();
+      $('#sidebar').classList.remove('open'); $('#sb-backdrop').style.display = 'none';
+      const fld = (n, label, type = 'text') => `<label class="field"><span>${label}</span><input name="${n}" type="${type}" value="${esc(u[n] || '')}" maxlength="80"></label>`;
+      openModal({ title: 'Edit profile', width: 480,
+        body: `<form data-form="profile">${fld('name', 'Full name')}${fld('phone', 'Phone', 'tel')}${fld('designation', 'Designation')}
+          <label class="field"><span>Email</span><input value="${esc(u.email)}" disabled></label>
+          ${[['Role', u.role === 'admin' ? 'Administrator' : 'Employee'], ['Employee ID', u.employeeId], ['Department', u.department], ['Joined date', u.joinDate ? fmtDate(u.joinDate) : '']].map(([k, v]) => `<label class="field"><span>${k}</span><input value="${esc(v || '—')}" disabled></label>`).join('')}
+          <div class="modal-foot inline"><button type="button" class="btn btn-ghost" data-act="modal-close">Cancel</button><button class="btn btn-primary">Save changes</button></div></form>` });
+    },
     logout: () => { endSim(); db.session = null; persist(); try { history.replaceState(null, '', location.pathname + location.search); } catch { /* ignore */ } render(); },
     reset: () => openModal({ title: 'Reset demo data?', width: 440, body: '<p>This restores all employees, attendance and leave requests to the original sample data. Your changes will be lost.</p>',
       footer: '<button class="btn btn-ghost" data-act="modal-close">Cancel</button><button class="btn btn-danger" data-act="reset-yes">Reset</button>' }),
@@ -2357,20 +2419,11 @@ input:focus, select:focus, textarea:focus { border-color: var(--primary); box-sh
     'ot-outtime': () => { closeModal(); openOT(); },
     'ot-start': () => { closeModal(); runOp(opOtStart, me(), () => viewWorkspace($('#content'), me())); },
     'ot-stop': () => runOp(opOtStop, me(), () => viewWorkspace($('#content'), me())),
-    // kiosk
-    'kiosk-open': () => { location.hash = 'kiosk'; },
-    'kiosk-exit': () => { kioskQ = ''; const u = me(); if (u) location.hash = u.role === 'admin' ? 'dashboard' : 'workspace'; else { try { history.replaceState(null, '', location.pathname + location.search); } catch { /* ignore */ } render(); } },
-    'kiosk-pick': (el) => kioskPin(byId(el.dataset.id)),
-    'kiosk-key': (el) => { const i = $('#k-pin'); if (!i) return; if (el.dataset.k === 'del') i.value = i.value.slice(0, -1); else if (i.value.length < 4) i.value += el.dataset.k; kioskDots(); if (i.value.length === 4) i.form.requestSubmit(); },
-    'kiosk-do': (el) => {
-      const u = byId(el.dataset.id);
-      const fn = { in: opClockIn, out: opClockOut, otstart: opOtStart, otstop: opOtStop }[el.dataset.op];
-      try { const msg = fn(u); closeModal(); renderKioskGrid(); kioskDone(u, msg); } catch (e) { toast(e.message, 'err'); }
-    },
     'payslip-pdf': () => payslipPdf(me()),
     // employee dashboard
     'ed-open': (el) => { edEmpId = el.dataset.id; edTab = 'overview'; edPayPage = 1; edOpenFolder = null; if (location.hash === '#employee-dashboard') render(); else location.hash = 'employee-dashboard'; },
-    'ed-tab': (el) => { edTab = el.dataset.k; document.querySelectorAll('.ed-tabs button').forEach((b) => b.classList.toggle('on', b.dataset.k === edTab)); renderEdBody(edEmp()); },
+    'ed-pay-reset': (el) => { delete db.payroll[`${el.dataset.id}|${el.dataset.ym}`]; persist(); render(); toast('Back to calculated figures'); },
+    'ed-tab': (el) => { edTab = el.dataset.k; render(); },
     'ed-next': () => { const l = edList(); const i = l.findIndex((x) => x.id === edEmp().id); edEmpId = l[(i + 1) % l.length].id; edPayPage = 1; edOpenFolder = null; viewEmployeeDashboard($('#content')); },
     'ed-info': () => edInfoModal(edEmp()),
     'ed-page': (el) => { edPayPage = Number(el.dataset.p); renderEdBody(edEmp()); },
@@ -2416,10 +2469,30 @@ input:focus, select:focus, textarea:focus { border-color: var(--primary); box-sh
       persist(); toast(`Attendance saved for ${ids.length} employee(s)`); render();
     },
     'leave-tab': (el) => { leaveTabSel = el.dataset.t; render(); },
+    'ed-leave-edit': (el) => {
+      const l = db.leaves.find((x) => x.id === el.dataset.id);
+      if (!l || l.status !== 'Pending') return;
+      edLeaveEdit = l.id; render();
+      const f = document.querySelector('[data-form="ed-leave"]');
+      if (!f) return;
+      const r = f.querySelector(`input[name="type"][value="${l.type}"]`); if (r) r.checked = true;
+      const set = (n, v) => { const i = f.querySelector(`[name="${n}"]`); if (i && v) i.value = v; };
+      set('from', l.from); set('to', l.to); set('date', l.from); set('fromTime', l.fromTime); set('toTime', l.toTime);
+      f.querySelector('[name="reason"]').value = l.reason || '';
+      f.scrollIntoView({ block: 'nearest' });
+    },
+    'ed-leave-cancel': () => { edLeaveEdit = null; render(); },
+    'ed-leave-del': (el) => {
+      const l = db.leaves.find((x) => x.id === el.dataset.id);
+      if (!l || l.status !== 'Pending' || !confirm(`Delete this ${l.type} time off?`)) return;
+      db.leaves = db.leaves.filter((x) => x !== l);
+      if (edLeaveEdit === l.id) edLeaveEdit = null;
+      persist(); render(); toast('Time off deleted');
+    },
     'leave-review': (el) => {
       const l = db.leaves.find((x) => x.id === el.dataset.id); const s = el.dataset.s; const e = byId(l.empId);
       openModal({ title: s === 'Approved' ? 'Approve leave' : 'Reject leave', width: 480,
-        body: `<p><strong>${esc(e?.name)}</strong> · ${l.type} leave · ${fmtDate(l.from)} – ${fmtDate(l.to)} (${l.days} day${l.days > 1 ? 's' : ''})</p><p class="muted small">${esc(l.reason)}</p>
+        body: `<p><strong>${esc(e?.name)}</strong> · ${l.type} leave · ${fmtDate(l.from)} – ${fmtDate(l.to)} (${leaveLen(l)}${l.type === 'Permission' ? '' : ` day${l.days > 1 ? 's' : ''}`})</p><p class="muted small">${esc(l.reason)}</p>
           ${s === 'Approved' ? '<p class="muted small">The attendance register will be marked “Leave” for these working days.</p>' : ''}
           <label class="field"><span>Comment (optional)</span><textarea id="rv-comment" rows="3" maxlength="300"></textarea></label>`,
         footer: `<button class="btn btn-ghost" data-act="modal-close">Cancel</button><button class="btn ${s === 'Approved' ? 'btn-success' : 'btn-danger'}" data-act="leave-review-yes" data-id="${l.id}" data-s="${s}">${s === 'Approved' ? 'Approve' : 'Reject'}</button>` });
@@ -2427,23 +2500,13 @@ input:focus, select:focus, textarea:focus { border-color: var(--primary); box-sh
     'leave-review-yes': (el) => {
       const l = db.leaves.find((x) => x.id === el.dataset.id);
       l.status = el.dataset.s; l.comment = $('#rv-comment').value.trim(); l.reviewedBy = me().name;
-      if (l.status === 'Approved') {
-        workingDays(l.from, l.to).forEach((d) => {
-          const k = `${l.empId}|${d}`;
-          if (!db.att[k]?.checkIn) db.att[k] = { status: 'Leave', checkIn: null, checkOut: null, workMinutes: 0, remarks: `${l.type} leave`, source: 'leave' };
-        });
-      }
+      if (l.status === 'Approved') markLeaveDays(l);
       persist(); render(); toast(`Leave ${l.status.toLowerCase()}`);
     },
     'leave-new': () => {
       const t = today();
       openModal({ title: 'Apply for Leave', width: 520,
-        body: `<form data-form="leave"><div class="form-grid">
-          <label class="field span-2"><span>Leave type</span><select name="type">${LEAVE_TYPES.map((x) => `<option>${x}</option>`).join('')}</select></label>
-          <label class="field"><span>From</span><input type="date" name="from" value="${t}" required></label>
-          <label class="field"><span>To</span><input type="date" name="to" value="${t}" required></label>
-          <label class="field span-2"><span>Reason</span><textarea name="reason" rows="3" maxlength="500" required></textarea></label>
-        </div><div class="modal-foot inline"><button type="button" class="btn btn-ghost" data-act="modal-close">Cancel</button><button class="btn btn-primary">Submit request</button></div></form>` });
+        body: `<form data-form="leave">${leaveFields('Casual', t)}<div class="modal-foot inline"><button type="button" class="btn btn-ghost" data-act="modal-close">Cancel</button><button class="btn btn-primary">Submit request</button></div></form>` });
     },
     'leave-cancel': (el) => { const l = db.leaves.find((x) => x.id === el.dataset.id); l.status = 'Cancelled'; persist(); render(); toast('Request cancelled'); },
     'rp-type': (el) => { rp.type = el.dataset.k; repView = rp.type === 'daily' ? 'details' : 'summary'; viewReports($('#content')); },
@@ -2464,8 +2527,6 @@ input:focus, select:focus, textarea:focus { border-color: var(--primary); box-sh
     const el = e.target;
     if (el.dataset.empf) { empF[el.dataset.empf] = el.value; renderEmpTable(); }
     if (el.id === 'reg-q') { regQ = el.value; renderRegTable(); }
-    if (el.id === 'k-q') { kioskQ = el.value; renderKioskGrid(); }
-    if (el.id === 'k-pin') { el.value = el.value.replace(/\D/g, '').slice(0, 4); kioskDots(); if (el.value.length === 4) el.form.requestSubmit(); }
     if (el.dataset.reg) {
       regEdits[el.dataset.id][el.dataset.reg] = el.value; regDirty.add(el.dataset.id);
       $(`#row-${el.dataset.id}`)?.classList.add('row-dirty'); renderRegChips();
@@ -2476,6 +2537,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--primary); box-sh
     const el = e.target;
     if (el.id === 'reg-date' && el.value && el.value <= today()) { regDate = el.value; render(); }
     if (el.id === 'tt-date' && el.value && el.value <= today()) { ttDate = el.value; render(); }
+    if (el.id === 'ed-pay-month' && el.value) { edPayMonth = el.value; render(); }
     if (el.id === 'ed-month' && el.value) { edAttMonth = el.value; renderEdBody(edEmp()); }
     if (el.id === 'ed-search' && el.value) {
       const hit = edList().find((x) => el.value.includes(x.employeeId) || x.name.toLowerCase() === el.value.toLowerCase());
@@ -2492,7 +2554,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--primary); box-sh
     }
     if (el.dataset.rp) {
       rp[el.dataset.rp] = el.value;
-      if (el.dataset.rp === 'dept') { rp.emp = ''; viewReports($('#content')); }
+      if (el.dataset.rp === 'date' && $('#rp-week')) $('#rp-week').value = weekText(el.value);
     }
   });
 
@@ -2517,22 +2579,40 @@ input:focus, select:focus, textarea:focus { border-color: var(--primary); box-sh
       if (db.users.some((u) => u.id !== id && u.employeeId === d.employeeId)) return toast('This Employee ID is already used', 'err');
       if (!id && d.password.length < 8) return toast('Password must be at least 8 characters', 'err');
       if (id && d.password && d.password.length < 8) return toast('Password must be at least 8 characters', 'err');
-      if (d.pin && !/^\d{4}$/.test(d.pin)) return toast('Kiosk PIN must be 4 digits', 'err');
-      if (!d.pin) delete d.pin;
       if (!d.password) delete d.password;
       if (id) Object.assign(byId(id), d);
       else db.users.push({ id: uid(), role: 'employee', ...d });
       persist(); closeModal(); render(); toast(id ? 'Employee updated' : 'Employee added');
     },
     leave: (f) => {
-      const u = me(); const d = Object.fromEntries(new FormData(f));
-      if (!d.from || !d.to || d.to < d.from) return toast('End date cannot be before start date', 'err');
-      if (!d.reason.trim()) return toast('Please provide a reason', 'err');
-      const days = workingDays(d.from, d.to).length;
-      if (!days) return toast('Selected range has no working days', 'err');
-      if (db.leaves.some((l) => l.empId === u.id && ['Pending', 'Approved'].includes(l.status) && l.from <= d.to && l.to >= d.from)) return toast('You already have a request overlapping these dates', 'err');
-      db.leaves.push({ id: uid(), empId: u.id, type: d.type, from: d.from, to: d.to, days, reason: d.reason.trim(), status: 'Pending', comment: '', createdAt: Date.now(), reviewedBy: '' });
+      const l = makeLeave(me().id, Object.fromEntries(new FormData(f)));
+      if (typeof l === 'string') return toast(l, 'err');
+      db.leaves.push(l);
       persist(); closeModal(); wsTab = 'leave'; render(); toast('Leave request submitted');
+    },
+    // HR adds time off for the employee open in the Employee Dashboard (approved straight away)
+    'ed-pay': (f) => {
+      const d = Object.fromEntries(new FormData(f));
+      const n = (k) => Number(d[k]);
+      const vals = { salary: n('salary'), wd: n('wd'), present: n('present'), absent: n('absent'), leave: n('leave'), late: n('late'), otH: n('otH'), net: n('net') };
+      if (!/^\d{4}-\d{2}$/.test(d.month || '')) return toast('Pick the pay month', 'err');
+      if (Object.values(vals).some((v) => !Number.isFinite(v) || v < 0)) return toast('Figures must be zero or more', 'err');
+      if (vals.present + vals.absent + vals.leave > vals.wd + 0.001) return toast('Present + absent + leave days cannot be more than working days', 'err');
+      if (vals.late > vals.present) return toast('Late arrivals cannot be more than present days', 'err');
+      if (vals.net > vals.salary) return toast('Net salary cannot be more than basic salary', 'err');
+      if (d.issued && d.issued < `${d.month}-01`) return toast('Issued date cannot be before the pay month', 'err');
+      db.payroll[`${f.dataset.id}|${d.month}`] = { ...vals, issued: d.issued || '', by: me().name, at: Date.now() };
+      persist(); render(); toast(`Payroll saved for ${monthLabel(d.month)}`);
+    },
+    'ed-leave': (f) => {
+      const old = edLeaveEdit && db.leaves.find((x) => x.id === edLeaveEdit && x.status === 'Pending');
+      if (old) db.leaves = db.leaves.filter((x) => x !== old); // so it doesn't clash with itself
+      const l = makeLeave(f.dataset.id, Object.fromEntries(new FormData(f)));
+      if (typeof l === 'string') { if (old) db.leaves.push(old); return toast(l, 'err'); }
+      if (old) Object.assign(l, { id: old.id, createdAt: old.createdAt });
+      db.leaves.push(l); // Pending: admin approves/rejects it in Leave Requests
+      edLeaveEdit = null;
+      persist(); closeModal(); render(); toast(old ? 'Time off updated' : 'Time off request sent to Leave Requests for approval');
     },
     ot: (f) => {
       const u = me(); const t = today(); const rec = getAtt(u.id, t);
@@ -2549,16 +2629,18 @@ input:focus, select:focus, textarea:focus { border-color: var(--primary); box-sh
       const ot = Math.max(0, toMin(out) - toMin(shiftOf(s.shift).end));
       toast(ot ? `Out time ${out} saved · +${hm(ot)} overtime` : `Out time ${out} saved`);
     },
-    'kiosk-pin': (f) => {
-      const u = byId(f.dataset.id); const pin = f.pin.value;
-      if (pin !== (u.pin || '1234')) { $('#k-err').textContent = 'Wrong PIN, please try again'; f.pin.value = ''; kioskDots(); f.pin.focus(); return; }
-      kioskActions(u);
-    },
     'ed-upload': (f) => {
       const file = f.file.files[0]; if (!file) return toast('Choose a file', 'err');
       const e = edEmp(); db.docs = db.docs || {}; db.docs[e.id] = db.docs[e.id] || [];
       db.docs[e.id].push({ folder: f.folder.value, name: file.name, date: today() });
       edOpenFolder = f.folder.value; persist(); closeModal(); viewEmployeeDashboard($('#content')); toast(`${file.name} uploaded to ${f.folder.value}`);
+    },
+    profile: (f) => {
+      const name = f.name.value.trim();
+      if (!name) return toast('Name is required', 'err');
+      Object.assign(me(), { name, phone: f.phone.value.trim(), designation: f.designation.value.trim() });
+      shellRole = null; // sidebar caches the name; force it to redraw
+      persist(); closeModal(); render(); toast('Profile updated');
     },
     password: (f) => {
       const u = me();

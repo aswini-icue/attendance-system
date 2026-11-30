@@ -25,6 +25,7 @@ const self = [protect]; // any logged-in user (employees and admins have a works
 router.post('/auth/login', auth.login);
 router.get('/auth/me', protect, auth.me);
 router.put('/auth/password', protect, auth.changePassword);
+router.put('/auth/profile', protect, auth.updateProfile);
 
 /* My Workspace (self-service) */
 router.get('/workspace/summary', ...self, workspace.summary);
@@ -58,6 +59,8 @@ router.post('/employees', ...admin, employees.create);
 router.get('/employees/:id', ...admin, employees.getOne);
 router.get('/employees/:id/overview', ...admin, employeeDash.overview);
 router.get('/employees/:id/payslip', ...admin, employeeDash.payslip);
+router.put('/employees/:id/payroll/:month', ...admin, employeeDash.savePayroll);
+router.delete('/employees/:id/payroll/:month', ...admin, employeeDash.resetPayroll);
 router.get('/employees/:id/documents', ...admin, documents.list);
 router.post('/employees/:id/documents', ...admin, upload.single('file'), documents.upload);
 router.get('/documents/:id/download', ...admin, documents.download);
@@ -71,6 +74,9 @@ router.get('/leaves/me', ...self, leaves.mine);
 router.delete('/leaves/:id', ...self, leaves.cancel);
 router.get('/leaves', ...admin, leaves.list);
 router.patch('/leaves/:id/review', ...admin, leaves.review);
+router.post('/employees/:id/leaves', ...admin, leaves.createFor);
+router.put('/employees/:id/leaves/:leaveId', ...admin, leaves.updateFor);
+router.delete('/employees/:id/leaves/:leaveId', ...admin, leaves.removeFor);
 
 /* Holidays */
 router.get('/holidays', ...self, holidays.list);
@@ -82,13 +88,8 @@ router.get('/reports', ...admin, reports.getReport);
 router.get('/reports/export/excel', ...admin, reports.exportExcel);
 router.get('/reports/export/pdf', ...admin, reports.exportPdf);
 
-/* Attendance Kiosk (shared device; every person uses their own PIN) */
+/* Face-recognition attendance (webcam / CCTV): device activated once by an admin */
 router.post('/kiosk/activate', kiosk.activate);
-router.get('/kiosk/people', kiosk.kioskAuth, kiosk.people);
-router.post('/kiosk/state', kiosk.kioskAuth, kiosk.state);
-router.post('/kiosk/action', kiosk.kioskAuth, kiosk.action);
-
-/* Face-recognition attendance (webcam / CCTV), same device token as the kiosk */
 router.post('/kiosk/face', kiosk.kioskAuth, face.recognize);
 router.get('/kiosk/cameras', kiosk.kioskAuth, face.cameras);
 // <img> tags can't send headers, so the stream takes the device token as ?token=

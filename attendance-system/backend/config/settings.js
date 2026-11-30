@@ -32,6 +32,8 @@ function envDefaults() {
       .map(Number),
     professionalTax: Number(process.env.PROFESSIONAL_TAX || 200),
     professionalTaxThreshold: Number(process.env.PROFESSIONAL_TAX_THRESHOLD || 15000),
+    // Default salary issued date: this day of the following month (1–28)
+    salaryPayDay: 1,
     lateAlerts: true,
     // Face recognition: max descriptor distance that counts as a match (lower = stricter)
     faceMatchThreshold: 0.5,
@@ -80,6 +82,8 @@ function sanitize(input = {}) {
   num('expectedDailyHours', 1, 16);
   num('professionalTax', 0, 10000);
   num('professionalTaxThreshold', 0, 10000000);
+  num('salaryPayDay', 1, 28);
+  if (out.salaryPayDay !== undefined) out.salaryPayDay = Math.round(out.salaryPayDay);
   num('faceMatchThreshold', 0.3, 0.7);
   num('faceCooldownMinutes', 0, 60);
   if (input.weeklyOffDays !== undefined) {

@@ -122,8 +122,10 @@ export default function SalaryTab() {
             <strong>{money(p.netPay)}</strong>
           </div>
           <p className="muted small" style={{ margin: '10px 0 0' }}>
-            LOP = absent days + unpaid leave + ½ per half day. Per-day rate {money(p.perDayRate)} ({money(p.gross)} ÷ {p.workingDays} working
-            days). Overtime is shown for reference.
+            {p.salaryType === 'Daily'
+              ? `Daily wage: ${money(p.perDayRate)} × ${p.paidDays} days worked (half day = ½).`
+              : `LOP = absent days + unpaid leave + ½ per half day. Per-day rate ${money(p.perDayRate)} (${money(p.gross)} ÷ ${p.workingDays} working days).`}{' '}
+            Overtime is shown for reference.
           </p>
         </>
       )}

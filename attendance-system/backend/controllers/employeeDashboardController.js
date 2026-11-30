@@ -4,11 +4,19 @@ const User = require('../models/User');
 const Attendance = require('../models/Attendance');
 const Leave = require('../models/Leave');
 const Document = require('../models/Document');
+const Payroll = require('../models/Payroll');
 const asyncHandler = require('../utils/asyncHandler');
 const HttpError = require('../utils/httpError');
 const { buildPayslip } = require('./workspaceController');
 const { workingDaysBetween } = require('../utils/calendar');
-const { todayStr, monthRange, addDays } = require('../utils/time');
+const { todayStr, monthRange, addDays, isValidDateStr } = require('../utils/time');
+const { getSettings } = require('../config/settings');
+
+// Default issued date: settings.salaryPayDay of the month after the pay month; null while still in the future
+function defaultPayDate(month, today) {
+  const d = addDays(monthRange(month).to, getSettings().salaryPayDay || 1);
+  return d <= today ? d : null;
+}
 
 const allowance = () => ({
   vacation: Number(process.env.VACATION_DAYS_PER_YEAR || 18),
@@ -24,7 +32,7 @@ function lastMonths(n, fromYm) {
 }
 
 async function findEmployee(id) {
-  const e = await User.findOne({ _id: id, role: { $in: ['employee', 'admin'] } });
+  const e = await User.findOne({ _id: id, role: { $in: ['employee', 'admin'] } }).select('+photo +pinHash'); // pinHash only to compute hasPin; toJSON strips it
   if (!e) throw new HttpError(404, 'Employee not found');
   return e;
 }
@@ -58,6 +66,7 @@ exports.overview = asyncHandler(async (req, res) => {
   let vacSched = 0;
   let sickSched = 0;
   for (const l of leaves) {
+    if (l.leaveType === 'Permission') continue; // hourly, not counted against day balances
     const from = l.fromDate < `${year}-01-01` ? `${year}-01-01` : l.fromDate;
     const past = l.status === 'Approved' && from <= today ? (await workingDaysBetween(from, l.toDate < today ? l.toDate : today)).length : 0;
     const future = l.toDate > today ? (await workingDaysBetween(from > today ? from : addDays(today, 1), l.toDate)).length : 0;
@@ -75,10 +84,42 @@ exports.overview = asyncHandler(async (req, res) => {
   // Payroll: last 12 months since joining (net pay from the salary-slip rules)
   const joinYm = (e.joinDate || '1970-01').slice(0, 7);
   const payMonths = months.filter((m) => m >= joinYm).reverse();
+  const saved = new Map((await Payroll.find({ employee: e._id, month: { $in: payMonths } }).lean()).map((x) => [x.month, x]));
   const payroll = [];
   for (const m of payMonths) {
     const p = await buildPayslip(e, m);
-    payroll.push({ month: m, label: `${p.monthLabel} salary`, payDate: m === ym ? null : monthRange(m).to, amount: p.netPay, status: m === ym ? 'Pending' : 'Paid' });
+    const k = p.counts;
+    const payDate = defaultPayDate(m, today);
+    payroll.push({
+      month: m,
+      label: `${p.monthLabel} salary`,
+      payDate,
+      amount: p.netPay,
+      status: payDate ? 'Paid' : 'Pending',
+      salary: p.gross,
+      workingDays: p.workingDays,
+      presentDays: k.present + k.late + k.halfDay, // days attended (late / half day included)
+      absentDays: k.absent,
+      leaveDays: k.leave,
+      lateDays: k.late,
+      otHours: Math.round((k.otMinutes / 60) * 10) / 10,
+    });
+    const hr = saved.get(m); // figures entered by HR replace the calculated ones
+    if (hr) {
+      Object.assign(payroll[payroll.length - 1], {
+        salary: hr.salary,
+        workingDays: hr.workingDays,
+        presentDays: hr.presentDays,
+        absentDays: hr.absentDays,
+        leaveDays: hr.leaveDays,
+        lateDays: hr.lateDays,
+        otHours: hr.otHours,
+        amount: hr.netSalary,
+        payDate: hr.issuedDate,
+        status: hr.issuedDate ? 'Paid' : 'Pending',
+        saved: true,
+      });
+    }
   }
 
   const docCounts = await Document.aggregate([{ $match: { employee: e._id } }, { $group: { _id: '$folder', count: { $sum: 1 } } }]);
@@ -107,4 +148,38 @@ exports.overview = asyncHandler(async (req, res) => {
 exports.payslip = asyncHandler(async (req, res) => {
   const e = await findEmployee(req.params.id);
   res.json(await buildPayslip(e, req.query.month || todayStr().slice(0, 7)));
+});
+
+const PAY_FIELDS = ['salary', 'workingDays', 'presentDays', 'absentDays', 'leaveDays', 'lateDays', 'otHours', 'netSalary'];
+
+// PUT /api/employees/:id/payroll/:month  (admin enters / corrects a month's payroll)
+exports.savePayroll = asyncHandler(async (req, res) => {
+  const e = await findEmployee(req.params.id);
+  const { month } = req.params;
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new HttpError(400, 'Month must be YYYY-MM');
+  if (month > todayStr().slice(0, 7)) throw new HttpError(400, 'Cannot enter payroll for a future month');
+  const b = req.body || {};
+  const v = {};
+  for (const f of PAY_FIELDS) {
+    const n = Number(b[f]);
+    if (!Number.isFinite(n) || n < 0) throw new HttpError(400, `${f} must be zero or more`);
+    v[f] = n;
+  }
+  if (v.presentDays + v.absentDays + v.leaveDays > v.workingDays + 0.001) throw new HttpError(400, 'Present + absent + leave days cannot be more than working days');
+  if (v.lateDays > v.presentDays) throw new HttpError(400, 'Late arrivals cannot be more than present days');
+  if (v.netSalary > v.salary) throw new HttpError(400, 'Net salary cannot be more than basic salary');
+  const issuedDate = b.issuedDate || null;
+  if (issuedDate && (!isValidDateStr(issuedDate) || issuedDate < `${month}-01`)) throw new HttpError(400, 'Issued date must be a valid date in or after the pay month');
+  const doc = await Payroll.findOneAndUpdate(
+    { employee: e._id, month },
+    { $set: { ...v, issuedDate, savedBy: req.user._id } },
+    { upsert: true, new: true, runValidators: true }
+  );
+  res.json(doc);
+});
+
+// DELETE /api/employees/:id/payroll/:month  (go back to the figures calculated from attendance)
+exports.resetPayroll = asyncHandler(async (req, res) => {
+  await Payroll.deleteOne({ employee: req.params.id, month: req.params.month });
+  res.json({ message: 'Payroll reset to calculated figures' });
 });

@@ -49,7 +49,7 @@ const activeEmployeesOn = (date) =>
 
 // Every active employee paired with their record for `date` (null if unmarked)
 async function dayRoster(date) {
-  const employees = await activeEmployeesOn(date).select('name employeeId department designation').sort({ name: 1 });
+  const employees = await activeEmployeesOn(date).select('name employeeId department designation shift photo').sort({ name: 1 });
   const [records, holiday] = await Promise.all([
     Attendance.find({ date, employee: { $in: employees.map((e) => e._id) } }),
     Holiday.findOne({ date }),
