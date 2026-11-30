@@ -46,13 +46,13 @@ function resolveRange(q) {
   return { type, from, to, label };
 }
 
-async function buildReport(q) {
+async function buildReport(q, { photos = false } = {}) {
   const { type, from, to, label } = resolveRange(q);
 
   const empFilter = { role: 'employee', $or: [{ joinDate: '' }, { joinDate: { $lte: to } }] };
   if (q.department) empFilter.department = q.department;
   if (q.employee) empFilter._id = q.employee;
-  const employees = await User.find(empFilter).select('name employeeId department designation status').sort({ name: 1 });
+  const employees = await User.find(empFilter).select(`name employeeId department designation status${photos ? ' photo' : ''}`).sort({ name: 1 });
   const ids = employees.map((e) => e._id);
 
   const records = await Attendance.find({ employee: { $in: ids }, date: { $gte: from, $lte: to } }).sort({ date: 1 });
@@ -139,12 +139,15 @@ async function buildReport(q) {
     { present: 0, late: 0, halfDay: 0, absent: 0, leave: 0, notMarked: 0, workHours: 0, otHours: 0 }
   );
 
-  return { type, label, from, to, workingDays, employees: employees.length, summary, totals, details };
+  const report = { type, label, from, to, workingDays, employees: employees.length, summary, totals, details };
+  // profile photos once per employee (keyed by employeeId), not repeated on every detail row; on-screen report only
+  if (photos) report.photos = Object.fromEntries(employees.filter((e) => e.photo).map((e) => [e.employeeId, e.photo]));
+  return report;
 }
 
 // GET /api/reports
 exports.getReport = asyncHandler(async (req, res) => {
-  res.json(await buildReport(req.query));
+  res.json(await buildReport(req.query, { photos: true }));
 });
 
 /* ---------------- Excel export ---------------- */

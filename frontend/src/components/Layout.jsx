@@ -10,12 +10,12 @@ import {
   Clock,
   UserCircle,
   LogOut,
+  Pencil,
   Menu,
   CalendarCheck,
   Contact,
   ChevronRight,
   BookUser,
-  Tablet,
   ScanFace,
   DoorOpen,
   Settings as SettingsIcon,
@@ -36,7 +36,6 @@ const ADMIN_NAV = [
       { to: '/employee-dashboard', label: 'Employee Dashboard', icon: BookUser },
       { to: '/attendance', label: 'Attendance Register', icon: ClipboardCheck },
       { to: '/team-timesheets', label: 'Team Timesheets', icon: Clock },
-      { to: '/kiosk', label: 'Attendance Kiosk', icon: Tablet },
       { to: '/face', label: 'Face Attendance', icon: ScanFace },
       { to: '/entry-log', label: 'Entry / Exit Log', icon: DoorOpen },
       { to: '/leaves', label: 'Leave Requests', icon: CalendarOff },
@@ -102,11 +101,19 @@ export default function Layout() {
           ))}
         </nav>
         <div className="side-user">
-          <Avatar name={user?.name} size={30} brand />
+          <Avatar name={user?.name} photo={user?.photo} size={30} brand />
           <div className="side-user-text">
             <div className="side-user-name">{user?.name}</div>
             <div className="side-user-role">{isAdmin ? 'Administrator' : 'Employee'}</div>
           </div>
+          <button
+            className="icon-btn side-logout side-edit"
+            onClick={() => { setOpen(false); navigate('/profile?edit=1'); }}
+            title="Edit profile"
+            aria-label="Edit profile"
+          >
+            <Pencil size={16} />
+          </button>
           <button className="icon-btn side-logout" onClick={handleLogout} title="Sign out">
             <LogOut size={16} />
           </button>
@@ -131,7 +138,13 @@ export default function Layout() {
               {formatDate(todayInTz(settings.timezone), { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}
             </span>
             {isAdmin && <NotificationBell />}
-            <Avatar name={user?.name} size={34} brand />
+            <div className="topbar-user">
+              <Avatar name={user?.name} photo={user?.photo} size={34} brand />
+              <div className="topbar-user-text">
+                <div className="topbar-user-name">{user?.name}</div>
+                <div className="topbar-user-role">{isAdmin ? 'Administrator' : 'Employee'}</div>
+              </div>
+            </div>
           </div>
         </header>
         <main className="content">

@@ -7,6 +7,18 @@ import { EmptyState, PageHeader, PersonCell, StatusBadge } from '../components/U
 import Loader from '../components/Loader';
 import { formatDate, todayInTz, weekday } from '../utils/format';
 
+// "16-11-2026 to 22-11-2026": the Monday–Sunday week containing date str (same rule as the server)
+function weekText(str) {
+  if (!str) return '';
+  const d = new Date(`${str}T00:00:00Z`);
+  const from = new Date(d);
+  from.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+  const to = new Date(from);
+  to.setUTCDate(from.getUTCDate() + 6);
+  const dmy = (d) => d.toISOString().slice(0, 10).split('-').reverse().join('-');
+  return `${dmy(from)} to ${dmy(to)}`;
+}
+
 const TYPES = [
   { key: 'daily', label: 'Daily' },
   { key: 'weekly', label: 'Weekly' },
@@ -24,26 +36,22 @@ export default function Reports() {
     from: `${today.slice(0, 7)}-01`,
     to: today,
     department: '',
-    employee: '',
   });
   const [departments, setDepartments] = useState([]);
-  const [employees, setEmployees] = useState([]);
   const [report, setReport] = useState(null);
   const [view, setView] = useState('summary');
   const [loading, setLoading] = useState(false);
   const [exporting, setExporting] = useState('');
 
   useEffect(() => {
-    Promise.all([api.get('/employees/departments'), api.get('/employees', { params: { limit: 1000 } })])
-      .then(([d, e]) => {
-        setDepartments(d.data);
-        setEmployees(e.data.items);
-      })
+    api
+      .get('/employees/departments')
+      .then((d) => setDepartments(d.data))
       .catch((e) => toast.error(errMsg(e)));
   }, []);
 
   const query = () => {
-    const q = { type: params.type, department: params.department || undefined, employee: params.employee || undefined };
+    const q = { type: params.type, department: params.department || undefined };
     if (params.type === 'daily' || params.type === 'weekly') q.date = params.date;
     if (params.type === 'monthly') q.month = params.month;
     if (params.type === 'custom') Object.assign(q, { from: params.from, to: params.to });
@@ -81,7 +89,6 @@ export default function Reports() {
   };
 
   const set = (k) => (e) => setParams({ ...params, [k]: e.target.value });
-  const visibleEmployees = params.department ? employees.filter((e) => e.department === params.department) : employees;
 
   return (
     <>
@@ -114,10 +121,31 @@ export default function Reports() {
         </div>
 
         <div className="toolbar wrap-row">
-          {(params.type === 'daily' || params.type === 'weekly') && (
+          {params.type === 'daily' && (
             <label className="field compact">
-              <span>{params.type === 'weekly' ? 'Any date in week' : 'Date'}</span>
+              <span>Date</span>
               <input type="date" value={params.date} max={today} onChange={set('date')} />
+            </label>
+          )}
+          {params.type === 'weekly' && (
+            // the box shows the whole week; clicking it opens the (hidden) date picker
+            <label className="field compact">
+              <span>Any date in week</span>
+              <span className="rp-week-box">
+                <input
+                  type="text"
+                  readOnly
+                  value={weekText(params.date)}
+                  onClick={(ev) => {
+                    try {
+                      ev.currentTarget.nextElementSibling.showPicker();
+                    } catch {
+                      ev.currentTarget.nextElementSibling.focus();
+                    }
+                  }}
+                />
+                <input type="date" className="rp-week-pick" value={params.date} max={today} onChange={set('date')} tabIndex={-1} aria-hidden="true" />
+              </span>
             </label>
           )}
           {params.type === 'monthly' && (
@@ -140,21 +168,10 @@ export default function Reports() {
           )}
           <label className="field compact">
             <span>Department</span>
-            <select value={params.department} onChange={(e) => setParams({ ...params, department: e.target.value, employee: '' })}>
+            <select value={params.department} onChange={set('department')}>
               <option value="">All departments</option>
               {departments.map((d) => (
                 <option key={d}>{d}</option>
-              ))}
-            </select>
-          </label>
-          <label className="field compact">
-            <span>Employee</span>
-            <select value={params.employee} onChange={set('employee')}>
-              <option value="">All employees</option>
-              {visibleEmployees.map((e) => (
-                <option key={e._id} value={e._id}>
-                  {e.name} ({e.employeeId})
-                </option>
               ))}
             </select>
           </label>
@@ -219,7 +236,7 @@ export default function Reports() {
                       {report.summary.map((s) => (
                         <tr key={s.employeeId}>
                           <td>
-                            <PersonCell name={s.name} sub={s.employeeId} />
+                            <PersonCell name={s.name} sub={s.employeeId} photo={report.photos?.[s.employeeId]} />
                           </td>
                           <td>{s.department}</td>
                           <td className="num">{s.present}</td>
@@ -272,7 +289,7 @@ export default function Reports() {
                       <tr key={d.id}>
                         <td className="mono">{d.employeeId}</td>
                         <td>
-                          <PersonCell name={d.name} />
+                          <PersonCell name={d.name} photo={report.photos?.[d.employeeId]} />
                         </td>
                         <td>{d.department}</td>
                         <td className="nowrap">

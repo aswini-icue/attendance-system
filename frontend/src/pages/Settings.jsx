@@ -128,6 +128,10 @@ export default function Settings() {
           <span>Professional tax applies above salary (₹)</span>
           <input type="number" min="0" value={s.professionalTaxThreshold} onChange={set('professionalTaxThreshold')} />
         </label>
+        <label className="field">
+          <span>Salary issued on (day of next month, 1–28)</span>
+          <input type="number" min="1" max="28" value={s.salaryPayDay ?? 1} onChange={set('salaryPayDay')} />
+        </label>
       </Section>
 
       <Section

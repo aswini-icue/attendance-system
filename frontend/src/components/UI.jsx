@@ -21,7 +21,8 @@ export function StatCard({ icon: Icon, label, value, sub, tone = 'blue' }) {
   );
 }
 
-export function Avatar({ name, size = 34, brand = false }) {
+export function Avatar({ name, size = 34, brand = false, photo }) {
+  if (photo) return <img src={photo} alt={name} className="avatar avatar-photo" width={size} height={size} style={{ width: size, height: size }} />;
   return (
     <span className={brand ? 'avatar avatar-brand' : 'avatar'} style={{ width: size, height: size, fontSize: size * 0.38 }}>
       {initials(name)}
@@ -29,10 +30,10 @@ export function Avatar({ name, size = 34, brand = false }) {
   );
 }
 
-export function PersonCell({ name, sub }) {
+export function PersonCell({ name, sub, photo }) {
   return (
     <div className="person">
-      <Avatar name={name} />
+      <Avatar name={name} photo={photo} />
       <div>
         <div className="person-name">{name}</div>
         {sub && <div className="person-sub">{sub}</div>}

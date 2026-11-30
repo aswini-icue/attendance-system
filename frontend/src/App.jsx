@@ -13,7 +13,6 @@ import Leaves from './pages/Leaves';
 import Holidays from './pages/Holidays';
 import Reports from './pages/Reports';
 import Profile from './pages/Profile';
-import Kiosk from './pages/Kiosk';
 import EmployeeDashboard from './pages/EmployeeDashboard';
 import FaceAttendance from './pages/FaceAttendance';
 import EntryLog from './pages/EntryLog';
@@ -33,9 +32,7 @@ export default function App() {
   return (
     <Routes>
       <Route path="/login" element={user ? <Navigate to="/" replace /> : <Login />} />
-      {/* Shared attendance kiosk: works without a user session (device is activated by an admin) */}
-      <Route path="/kiosk" element={<Kiosk />} />
-      {/* Face-recognition attendance (webcam / CCTV): same device activation as the kiosk */}
+      {/* Face-recognition attendance (webcam / CCTV): device activated once by an admin */}
       <Route path="/face" element={<FaceAttendance />} />
       <Route
         element={

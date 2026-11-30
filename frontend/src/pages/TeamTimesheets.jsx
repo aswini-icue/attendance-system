@@ -90,7 +90,7 @@ export default function TeamTimesheets() {
                   return (
                     <tr key={e._id}>
                       <td>
-                        <PersonCell name={e.name} sub={`${e.employeeId} · ${e.department || '—'}`} />
+                        <PersonCell name={e.name} sub={`${e.employeeId} · ${e.department || '—'}`} photo={e.photo} />
                       </td>
                       {data.shifts.map((sh, i) => (
                         <td key={sh.key}>{cell(r, sh, i === 0)}</td>

@@ -5,13 +5,16 @@ import api, { errMsg } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { EmptyState, PageHeader, PersonCell, StatusBadge } from '../components/UI';
 import Loader from '../components/Loader';
-import { STATUSES, formatDate, sourceLabel, toHHMM, todayInTz } from '../utils/format';
+import { STATUSES, formatDate, toHHMM, todayInTz } from '../utils/format';
 
 function shiftDate(str, n) {
   const d = new Date(`${str}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + n);
   return d.toISOString().slice(0, 10);
 }
+
+const mins = (hhmm) => (hhmm ? Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5)) : null);
+const hm = (m) => `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`;
 
 export default function AttendanceRegister() {
   const { settings } = useAuth();
@@ -43,6 +46,7 @@ export default function AttendanceRegister() {
           checkOut: toHHMM(record?.checkOut, settings.timezone),
           remarks: record?.remarks || '',
           source: record?.source || '',
+          workMinutes: record?.workMinutes || 0,
           saved: !!record,
         };
       });
@@ -185,11 +189,11 @@ export default function AttendanceRegister() {
                   <th>Emp ID</th>
                   <th>Employee Name</th>
                   <th>Department</th>
-                  <th>Date</th>
                   <th>Check-in</th>
                   <th>Check-out</th>
+                  <th>Working Hours</th>
+                  <th>Late Minutes</th>
                   <th>Status</th>
-                  <th>Source</th>
                   <th>Remarks</th>
                 </tr>
               </thead>
@@ -197,14 +201,18 @@ export default function AttendanceRegister() {
                 {filtered.map(({ employee }) => {
                   const e = edits[employee._id] || {};
                   const noTimes = !e.status || e.status === 'Absent' || e.status === 'Leave';
+                  const ci = noTimes ? null : mins(e.checkIn);
+                  const co = noTimes ? null : mins(e.checkOut);
+                  const work = ci != null && co != null && co > ci ? co - ci : dirty.has(employee._id) ? 0 : e.workMinutes;
+                  const shiftStart = mins(settings.shifts?.[employee.shift === 'afternoon' ? 1 : 0]?.start);
+                  const late = ci != null && shiftStart != null && ci - shiftStart > (settings.lateGraceMinutes ?? 15) ? ci - shiftStart : 0;
                   return (
                     <tr key={employee._id} className={dirty.has(employee._id) ? 'row-dirty' : ''}>
                       <td className="mono">{employee.employeeId}</td>
                       <td>
-                        <PersonCell name={employee.name} />
+                        <PersonCell name={employee.name} photo={employee.photo} />
                       </td>
                       <td>{employee.department || '—'}</td>
-                      <td className="nowrap">{formatDate(date)}</td>
                       <td>
                         <input
                           type="time"
@@ -221,25 +229,21 @@ export default function AttendanceRegister() {
                           onChange={(ev) => update(employee._id, { checkOut: ev.target.value })}
                         />
                       </td>
+                      <td className="nowrap">{work ? hm(work) : '—'}</td>
+                      <td className="nowrap">{late ? `${late} min` : '—'}</td>
                       <td>
-                        <div className="status-picker">
+                        <select
+                          className={`status-select st-${(e.status || 'none').toLowerCase().replace(/[^a-z]/g, '')}`}
+                          value={e.status || ''}
+                          onChange={(ev) => update(employee._id, { status: ev.target.value })}
+                          disabled={isFuture}
+                          aria-label={`Status for ${employee.name}`}
+                        >
+                          {!e.status && <option value="">Not marked</option>}
                           {STATUSES.map((s) => (
-                            <button
-                              key={s}
-                              type="button"
-                              className={`pill pill-${s.toLowerCase().replace(/[^a-z]/g, '')} ${e.status === s ? 'active' : ''}`}
-                              onClick={() => update(employee._id, { status: s })}
-                              disabled={isFuture}
-                            >
-                              {s}
-                            </button>
+                            <option key={s} value={s}>{s}</option>
                           ))}
-                        </div>
-                      </td>
-                      <td>
-                        <span className={`src src-${dirty.has(employee._id) ? 'admin' : e.source || 'none'}`}>
-                          {dirty.has(employee._id) ? 'Manual' : e.source ? sourceLabel(e.source) : '—'}
-                        </span>
+                        </select>
                       </td>
                       <td>
                         <input

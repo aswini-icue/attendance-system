@@ -71,3 +71,12 @@ export const monthLabel = (ym) =>
 // How an attendance record was made ("Attendance Source")
 const SOURCE_LABELS = { admin: 'Manual', cctv: 'CCTV', self: 'Kiosk / Web', leave: 'Leave', system: 'System' };
 export const sourceLabel = (s) => SOURCE_LABELS[s] || s || '—';
+
+// Assigned shift key -> "Morning · 09:00–13:00" using the shifts from Settings
+export function shiftText(key, shifts = []) {
+  const [m, a] = shifts;
+  if (!m || !a) return key || '—';
+  if (key === 'morning') return `${m.label} · ${m.start}–${m.end}`;
+  if (key === 'afternoon') return `${a.label} · ${a.start}–${a.end}`;
+  return `Full day · ${m.start}–${a.end}`;
+}

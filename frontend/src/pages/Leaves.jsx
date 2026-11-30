@@ -5,7 +5,7 @@ import api, { errMsg } from '../api/client';
 import { EmptyState, Modal, PageHeader, PersonCell } from '../components/UI';
 import Loader from '../components/Loader';
 import { formatDate } from '../utils/format';
-import { LeaveStatus } from '../components/workspace/LeaveTab';
+import { LeaveStatus, leaveLength } from '../components/workspace/LeaveTab';
 
 const TABS = ['Pending', 'Approved', 'Rejected', 'All'];
 
@@ -74,11 +74,13 @@ function AdminLeaves() {
               <thead>
                 <tr>
                   <th>Employee</th>
+                  <th>Department</th>
                   <th>Type</th>
                   <th>From</th>
                   <th>To</th>
                   <th>Days</th>
                   <th>Reason</th>
+                  <th>Request Date</th>
                   <th>Status</th>
                   <th className="right">Action</th>
                 </tr>
@@ -90,13 +92,16 @@ function AdminLeaves() {
                       <PersonCell
                         name={l.employee?.name || 'Deleted employee'}
                         sub={[l.employee?.employeeId, l.employee?.department].filter(Boolean).join(' · ')}
+                        photo={l.employee?.photo}
                       />
                     </td>
+                    <td>{l.employee?.department || '—'}</td>
                     <td>{l.leaveType}</td>
                     <td>{formatDate(l.fromDate)}</td>
                     <td>{formatDate(l.toDate)}</td>
-                    <td>{l.days}</td>
+                    <td>{leaveLength(l)}</td>
                     <td className="wrap">{l.reason}</td>
+                    <td className="nowrap">{formatDate(l.createdAt)}</td>
                     <td>
                       <LeaveStatus status={l.status} />
                       {l.reviewedBy && <div className="muted small">by {l.reviewedBy.name}</div>}
@@ -153,7 +158,7 @@ function AdminLeaves() {
           <>
             <p>
               <strong>{review.leave.employee?.name}</strong> · {review.leave.leaveType} leave ·{' '}
-              {formatDate(review.leave.fromDate)} – {formatDate(review.leave.toDate)} ({review.leave.days} day
+              {formatDate(review.leave.fromDate)} – {formatDate(review.leave.toDate)} ({leaveLength(review.leave)}{review.leave.leaveType === 'Permission' ? '' : ' day'}
               {review.leave.days > 1 ? 's' : ''})
             </p>
             {review.status === 'Approved' && (

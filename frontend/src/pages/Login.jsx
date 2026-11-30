@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { CalendarCheck, Eye, EyeOff, Lock, Mail, AlarmClock, BarChart3, Clock, Tablet } from 'lucide-react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { CalendarCheck, Eye, EyeOff, Lock, Mail, AlarmClock, BarChart3, Clock } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAuth } from '../context/AuthContext';
 import { errMsg } from '../api/client';
@@ -99,9 +99,6 @@ export default function Login() {
           <button className="btn btn-primary btn-block btn-lg" disabled={loading || !form.email || !form.password}>
             {loading ? 'Signing in…' : 'Sign in'}
           </button>
-          <Link to="/kiosk" className="btn btn-kiosk btn-block">
-            <Tablet size={16} /> Open Attendance Kiosk
-          </Link>
           <p className="muted small center">Forgot your password? Contact your administrator.</p>
         </form>
       </section>

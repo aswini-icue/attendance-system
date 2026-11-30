@@ -6,7 +6,7 @@ const Holiday = require('../models/Holiday');
 const Notification = require('../models/Notification');
 const HttpError = require('./httpError');
 const { getSettings } = require('../config/settings');
-const { shiftOf, isReg, shiftBounds, shiftAt, syncRecord, dayPhase } = require('./attendanceRules');
+const { shiftOf, isReg, shiftBounds, shiftAt, syncRecord, dayPhase, minutesBetween } = require('./attendanceRules');
 const { todayStr, isWeeklyOff } = require('./time');
 
 const OT_REASONS = ['Worked extra time (overtime)', 'Leaving early', 'Forgot to clock out', 'Site / client visit', 'Other'];
@@ -124,13 +124,13 @@ async function clockOut(user) {
   return `Clocked out at ${hhmm(now)}`;
 }
 
-async function otStart(user) {
+async function otStart(user, { source = 'self' } = {}) {
   const day = await loadDay(user);
   const reason = otBlocker(day);
   if (reason) throw new HttpError(400, reason);
   const now = new Date();
   let { record } = day;
-  if (!record) record = new Attendance({ employee: user._id, date: day.date, status: 'Present', source: 'self', sessions: [] });
+  if (!record) record = new Attendance({ employee: user._id, date: day.date, status: 'Present', source, sessions: [] });
   record.sessions.push({ shift: 'ot', in: now });
   syncRecord(record, now, { dayOff: day.dayOff });
   await record.save();
@@ -149,4 +149,38 @@ async function otStop(user) {
   return `Overtime stopped at ${hhmm(now)} · ${Math.floor(mins / 60)}h ${String(mins % 60).padStart(2, '0')}m recorded`;
 }
 
-module.exports = { OT_REASONS, todayState, clockIn, clockOut, otStart, otStop, loadDay };
+// --- CCTV (face camera) events: same rules, but overtime is captured automatically ---
+
+// The regular shift that was auto-closed at shift end and is the latest thing that happened today:
+// the person stayed on after the shift, so the camera seeing them leave gives the real out time.
+function stayedLate(record, now = new Date()) {
+  const sessions = record?.sessions || [];
+  if (!sessions.length || sessions.some((s) => !s.out)) return null;
+  const last = [...sessions].sort((a, b) => new Date(a.in) - new Date(b.in)).at(-1);
+  return isReg(last) && last.auto && now > last.out ? last : null;
+}
+
+async function cctvEntry(user) {
+  const day = await loadDay(user);
+  const phase = day.holiday ? 'holiday' : dayPhase(day.record, day.date).phase;
+  // After the last shift, or on a holiday: coming in means overtime
+  if (phase === 'done' || phase === 'holiday') return otStart(user, { source: 'cctv' });
+  return clockIn(user, { source: 'cctv' });
+}
+
+async function cctvExit(user) {
+  const { record, dayOff } = await loadDay(user);
+  const sessions = record?.sessions || [];
+  if (sessions.some((s) => isReg(s) && !s.out)) return clockOut(user);
+  if (sessions.some((s) => !isReg(s) && !s.out)) return otStop(user);
+  const late = stayedLate(record);
+  if (!late) throw new HttpError(400, 'You are not clocked in to a shift');
+  const now = new Date();
+  Object.assign(late, { out: now, auto: false, reason: OT_REASONS[0], note: 'Out time from CCTV' });
+  syncRecord(record, now, { dayOff });
+  await record.save();
+  const ot = minutesBetween(shiftBounds(record.date, shiftOf(late.shift)).end, now);
+  return `Left at ${hhmm(now)} · +${Math.floor(ot / 60)}h ${String(ot % 60).padStart(2, '0')}m overtime`;
+}
+
+module.exports = { OT_REASONS, todayState, clockIn, clockOut, otStart, otStop, loadDay, stayedLate, cctvEntry, cctvExit };

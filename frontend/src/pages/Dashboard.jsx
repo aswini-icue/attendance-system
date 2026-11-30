@@ -29,6 +29,7 @@ import { useAuth } from '../context/AuthContext';
 import { EmptyState, PageHeader, PersonCell, StatCard, StatusBadge } from '../components/UI';
 import Loader from '../components/Loader';
 import { formatDate, formatTime } from '../utils/format';
+import { leaveLength } from '../components/workspace/LeaveTab';
 
 const COLORS = {
   Present: '#16a34a',
@@ -203,7 +204,7 @@ export default function Dashboard() {
                 {data.recentCheckIns.map((r) => (
                   <tr key={r.id}>
                     <td>
-                      <PersonCell name={r.employee.name} sub={r.employee.department} />
+                      <PersonCell name={r.employee.name} sub={r.employee.department} photo={data.photos?.[r.employee._id]} />
                     </td>
                     <td>{formatTime(r.checkIn, settings.timezone)}</td>
                     <td>{r.working ? <span className="live">working</span> : formatTime(r.checkOut, settings.timezone)}</td>
@@ -269,13 +270,13 @@ export default function Dashboard() {
               {data.pendingLeaves.map((l) => (
                 <tr key={l._id}>
                   <td>
-                    <PersonCell name={l.employee?.name} sub={l.employee?.employeeId} />
+                    <PersonCell name={l.employee?.name} sub={l.employee?.employeeId} photo={data.photos?.[l.employee?._id]} />
                   </td>
                   <td>{l.leaveType}</td>
                   <td>
                     {formatDate(l.fromDate)} – {formatDate(l.toDate)}
                   </td>
-                  <td>{l.days}</td>
+                  <td>{leaveLength(l)}</td>
                 </tr>
               ))}
             </tbody>
