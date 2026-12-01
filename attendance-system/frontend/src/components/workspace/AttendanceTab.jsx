@@ -67,10 +67,7 @@ export default function AttendanceTab({ onChanged }) {
     }
   }, [now, target, load, onChanged, phase.phase, curShift]);
 
-  const workedSec = useMemo(
-    () => sessions.reduce((a, s) => a + Math.max(0, ((s.out ? ms(s.out) : now) - ms(s.in)) / 1000), 0),
-    [sessions, now]
-  );
+  const workedSec = sessions.reduce((a, s) => a + Math.max(0, ((s.out ? ms(s.out) : now) - ms(s.in)) / 1000), 0);
 
   const act = async (path) => {
     setBusy(true);

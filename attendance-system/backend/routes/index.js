@@ -92,12 +92,8 @@ router.get('/reports/export/pdf', ...admin, reports.exportPdf);
 router.post('/kiosk/activate', kiosk.activate);
 router.post('/kiosk/face', kiosk.kioskAuth, face.recognize);
 router.get('/kiosk/cameras', kiosk.kioskAuth, face.cameras);
-// <img> tags can't send headers, so the stream takes the device token as ?token=
-const tokenFromQuery = (req, _res, next) => {
-  if (req.query.token) req.headers.authorization = `Bearer ${req.query.token}`;
-  next();
-};
-router.get('/kiosk/cameras/:id/stream', tokenFromQuery, kiosk.kioskAuth, face.stream);
+router.get('/kiosk/cameras/:id/ticket', kiosk.kioskAuth, kiosk.streamTicket);
+router.get('/kiosk/cameras/:id/stream', kiosk.streamAuth, face.stream);
 router.get('/access-logs', ...admin, face.logs);
 router.post('/access-logs/:id/void', ...admin, face.voidLog);
 

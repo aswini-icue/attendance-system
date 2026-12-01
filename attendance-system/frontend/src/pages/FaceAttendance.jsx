@@ -146,7 +146,20 @@ export default function FaceAttendance() {
     };
   }, [active, status, source, cameraName, effectiveMode]);
 
-  const streamUrl = cam ? `${import.meta.env.VITE_API_URL || '/api'}/kiosk/cameras/${cam.id}/stream?token=${encodeURIComponent(localStorage.getItem(KEY) || '')}` : '';
+  const [streamUrl, setStreamUrl] = useState('');
+  const camId = cam?.id;
+  useEffect(() => {
+    setStreamUrl('');
+    if (!camId) return;
+    let stale = false;
+    kiosk
+      .get(`/kiosk/cameras/${camId}/ticket`)
+      .then(({ data }) => !stale && setStreamUrl(`${import.meta.env.VITE_API_URL || '/api'}/kiosk/cameras/${camId}/stream?ticket=${encodeURIComponent(data.ticket)}`))
+      .catch((e) => toast.error(errMsg(e), { id: 'face-err' }));
+    return () => {
+      stale = true;
+    };
+  }, [camId]);
 
   return (
     <div className="kiosk">
@@ -225,7 +238,7 @@ export default function FaceAttendance() {
               </span>
             </div>
             <div className="face-stage">
-              {cam ? <img ref={img} src={streamUrl} alt={cam.name} key={cam.id} /> : <video ref={video} muted playsInline />}
+              {cam ? <img ref={img} src={streamUrl || undefined} alt={cam.name} key={cam.id} /> : <video ref={video} muted playsInline />}
               <canvas ref={overlay} />
             </div>
           </section>

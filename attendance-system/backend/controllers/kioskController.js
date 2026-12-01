@@ -39,3 +39,19 @@ exports.kioskAuth = asyncHandler(async (req, _res, next) => {
   if (!admin) throw new HttpError(401, 'The admin who activated this kiosk is no longer active');
   next();
 });
+
+// GET /api/kiosk/cameras/:id/ticket -> 60s token for one camera stream, so the long-lived device token never goes in a URL
+exports.streamTicket = (req, res) => {
+  res.json({ ticket: jwt.sign({ stream: req.params.id }, process.env.JWT_SECRET, { expiresIn: 60 }) });
+};
+
+// <img> can't send headers, so the stream checks ?ticket= (only when the stream opens)
+exports.streamAuth = (req, _res, next) => {
+  try {
+    const p = jwt.verify(String(req.query.ticket || ''), process.env.JWT_SECRET);
+    if (p.stream !== req.params.id) throw new Error('wrong camera');
+  } catch {
+    return next(new HttpError(401, 'Stream link expired, reload the page'));
+  }
+  next();
+};
