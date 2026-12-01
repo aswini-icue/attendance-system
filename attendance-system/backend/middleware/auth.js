@@ -17,6 +17,10 @@ const protect = asyncHandler(async (req, _res, next) => {
 
   const user = await User.findById(payload.id);
   if (!user || user.status !== 'active') throw new HttpError(401, 'Account not found or inactive');
+  // Admin privileges only for the configured ADMIN_EMAIL account; employees may sign in freely
+  if (user.role === 'admin' && user.email !== (process.env.ADMIN_EMAIL || '').toLowerCase().trim()) {
+    throw new HttpError(401, 'Account not found or inactive');
+  }
   req.user = user;
   next();
 });
