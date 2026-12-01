@@ -90,7 +90,7 @@ exports.cameras = asyncHandler(async (_req, res) => {
   res.json(getSettings().cameras.map(({ id, name, mode }) => ({ id, name, mode })));
 });
 
-// GET /api/kiosk/cameras/:id/stream?token=  -> live MJPEG of the RTSP camera (needs ffmpeg installed)
+// GET /api/kiosk/cameras/:id/stream?ticket=  -> live MJPEG of the RTSP camera (needs ffmpeg installed)
 exports.stream = (req, res) => {
   const cam = getSettings().cameras.find((c) => c.id === req.params.id);
   if (!cam) return res.status(404).json({ message: 'Camera not found' });
@@ -109,7 +109,8 @@ exports.stream = (req, res) => {
       res.status(500).json({ message: e.code === 'ENOENT' ? 'ffmpeg is not installed on the server (set FFMPEG_PATH)' : e.message });
     }
   });
-  ff.stderr.on('data', (d) => console.warn(`[camera ${cam.name}]`, String(d).trim()));
+  // ffmpeg echoes the RTSP URL in errors; strip user:password before logging
+  ff.stderr.on('data', (d) => console.warn(`[camera ${cam.name}]`, String(d).trim().replace(/\/\/[^/@\s]+@/g, '//***@')));
   ff.stdout.once('data', () => res.writeHead(200, { 'Content-Type': 'multipart/x-mixed-replace; boundary=ffmpeg', 'Cache-Control': 'no-store' }));
   ff.stdout.on('data', (chunk) => res.write(chunk));
   ff.on('close', () => {
