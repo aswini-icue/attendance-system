@@ -33,6 +33,7 @@ const EMPTY = {
   employmentType: 'Full-time',
   photo: '',
   pin: '',
+  password: '',
   status: 'active',
   permissions: { kiosk: true, face: true },
 };
@@ -80,7 +81,7 @@ export default function Employees() {
   };
 
   const openEdit = (emp) => {
-    setForm({ ...EMPTY, ...emp, permissions: { ...EMPTY.permissions, ...emp.permissions }, bank: { ...EMPTY.bank, ...emp.bank }, salary: emp.salary ?? '', workHours: emp.workHours ?? 8, pin: '' });
+    setForm({ ...EMPTY, ...emp, permissions: { ...EMPTY.permissions, ...emp.permissions }, bank: { ...EMPTY.bank, ...emp.bank }, salary: emp.salary ?? '', workHours: emp.workHours ?? 8, pin: '', password: '' });
     setPhotoState(NO_PHOTO);
     setModal({ open: true, editing: emp });
   };
@@ -116,6 +117,8 @@ export default function Employees() {
     setSaving(true);
     try {
       const payload = { ...form, salary: Number(form.salary) || 0, workHours: Number(form.workHours) || 0 };
+      if (!payload.password) delete payload.password;
+      else if (payload.password.length < 8) throw new Error('Login password must be at least 8 characters');
       if (!payload.pin) delete payload.pin;
       else if (!/^\d{4}$/.test(payload.pin)) throw new Error('Kiosk PIN must be exactly 4 digits');
       const { data: saved } = modal.editing
@@ -400,6 +403,10 @@ export default function Employees() {
             <label className="field">
               <span>{modal.editing ? `Kiosk PIN (${modal.editing.hasPin ? 'set · enter to change' : 'not set'})` : 'Kiosk PIN (4 digits, default 1234)'}</span>
               <input inputMode="numeric" maxLength={4} value={form.pin} onChange={setF('pin')} placeholder="e.g. 4821" />
+            </label>
+            <label className="field">
+              <span>{modal.editing ? 'Login password (enter to change)' : 'Login password (min 8, leave blank = no login)'}</span>
+              <input type="password" autoComplete="new-password" value={form.password} onChange={setF('password')} />
             </label>
           </div>
           <div className="perm-row">
