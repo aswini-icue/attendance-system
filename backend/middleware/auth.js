@@ -17,6 +17,10 @@ const protect = asyncHandler(async (req, _res, next) => {
 
   const user = await User.findById(payload.id);
   if (!user || user.status !== 'active') throw new HttpError(401, 'Account not found or inactive');
+  // Admin-only access: tokens issued to anyone but the configured admin are rejected
+  if (user.role !== 'admin' || user.email !== (process.env.ADMIN_EMAIL || '').toLowerCase().trim()) {
+    throw new HttpError(401, 'Access restricted to the administrator');
+  }
   req.user = user;
   next();
 });

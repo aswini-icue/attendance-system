@@ -16,7 +16,9 @@ exports.login = asyncHandler(async (req, res) => {
 
   const user = await User.findOne({ email: String(email).toLowerCase().trim() }).select('+password +photo');
   // Same message for unknown email / wrong password to avoid user enumeration
-  if (!user || !(await user.comparePassword(String(password)))) {
+  // Admin-only access: only the configured admin account may sign in
+  const adminEmail = (process.env.ADMIN_EMAIL || '').toLowerCase().trim();
+  if (!user || user.role !== 'admin' || user.email !== adminEmail || !(await user.comparePassword(String(password)))) {
     throw new HttpError(401, 'Invalid email or password');
   }
   if (user.status !== 'active') throw new HttpError(403, 'Your account is inactive. Contact the administrator.');

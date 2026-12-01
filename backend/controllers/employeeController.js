@@ -80,10 +80,8 @@ exports.getOne = asyncHandler(async (req, res) => {
 exports.create = asyncHandler(async (req, res) => {
   const data = pick(req.body);
   if (!data.employeeId) throw new HttpError(400, 'Employee ID is required');
-  // Admin sets the login password; without one the employee gets a random, unknown password (no login)
-  const password = req.body.password ? String(req.body.password) : require('crypto').randomBytes(24).toString('hex');
-  if (password.length < 8) throw new HttpError(400, 'Password must be at least 8 characters');
-  const emp = new User({ ...data, password, role: 'employee' });
+  // Employees never sign in (admin-only login), so they get a random, unknown password
+  const emp = new User({ ...data, password: require('crypto').randomBytes(24).toString('hex'), role: 'employee' });
   await emp.setPin(req.body.pin || process.env.DEFAULT_KIOSK_PIN || '1234');
   await emp.save();
   res.status(201).json(emp);
@@ -99,10 +97,7 @@ exports.update = asyncHandler(async (req, res) => {
     emp.faceData = undefined;
     emp.faceEnrolledAt = undefined;
   }
-  if (req.body.password) { // optional reset
-    if (String(req.body.password).length < 8) throw new HttpError(400, 'Password must be at least 8 characters');
-    emp.password = String(req.body.password);
-  }
+  if (req.body.password) emp.password = String(req.body.password); // optional reset
   if (req.body.pin) await emp.setPin(req.body.pin); // optional kiosk PIN change
   await emp.save();
   res.json(emp);
