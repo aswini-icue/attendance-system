@@ -1,169 +1,168 @@
 # AttendPro: Employee Attendance Management System
 
-A full-stack attendance system built with **React (Vite)**, **Node.js + Express**, and **MongoDB Atlas**.
+A full-stack attendance system built with **React (Vite)**, **Node.js + Express**, and **MongoDB Atlas**, with face-recognition attendance from a webcam or CCTV camera. Deploys to Vercel as one project (React build + Express as a serverless function).
 
 ## Features
 
 | Area | What it does |
 |---|---|
-| **Secure login** | JWT auth, bcrypt (12 rounds) password hashing, login rate-limiting (10 failed tries / 15 min), Helmet security headers, role-based access (admin / employee) |
-| **Employee management** | Add, edit, deactivate, delete. Search, filter by department or status, pagination, password reset |
-| **My Workspace** (everyone) | Summary cards (days worked, leave taken, leave pending, net monthly pay) and tabs for **My Attendance, My Timesheet, My Leave and My Salary Slip** |
-| **Shifts + auto clock-out** | Morning (09:00–13:00) and afternoon (15:00–19:00) shifts. Clock-in opens 30 min before each shift, with a live "time left in shift" countdown. A background job **clocks people out automatically at shift end** |
-| **OT button** (next to Clock In / Out) | **Start OT / Stop OT** runs a separate overtime timer (outside shift hours, or any time on holidays, weekly offs and leave days). **Record out time** sets the real out time of a shift: later than the shift end counts as overtime |
-| **Attendance Kiosk** | A shared tablet or PC at the entrance. An admin activates the device once; then **each person taps their name and enters their own 4-digit PIN** to clock in, clock out or start/stop OT. PINs are stored hashed, and 5 wrong PINs lock that person out for 5 minutes |
-| **Employee Dashboard** (admin) | A view of one employee at a time: monthly Attendance Rate chart (on time / late / absent), Recent Payroll with Paid / Pending and salary slips, Documents with real file upload and download (stored in MongoDB, max 5 MB), and Vacation, Sick, Overtime and Absences tiles. "Next employee" moves through the team |
-| **OT (Out Time)** | An employee records the time they actually stopped working. Later than the shift end counts as **overtime**; earlier records leaving early; it also fixes a forgotten clock-out. Each entry needs a reason and can carry a note |
-| **Team Timesheets** (admin) | Every employee's morning and afternoon in/out times, hours, OT and live "Working" status for any date |
-| **Holidays** (admin) | A holiday calendar that working-day counts, leave days and salary use |
-| **Salary slip** | Earnings (Basic, HRA, Conveyance, Special), deductions (Loss of Pay, Professional Tax) and net pay, with a PDF download |
-| **Daily attendance register** | Admin marks any date with one-click status pills, check-in/out times, remarks, bulk "unmarked → Present/Absent" |
-| **Statuses** | Present, Absent, Late, Half-day, Leave. Late and Half-day are calculated automatically from office rules |
-| **Check-in / check-out** | Employees get a live clock with one-tap check-in/out, a live worked-hours counter and monthly history |
-| **Leave management** | Employees apply or cancel. Admin approves or rejects with a comment. Approved leave is written into the register automatically |
-| **Reports** | Daily, weekly, monthly and custom range. Filter by department or employee. Shows a per-employee summary with attendance % and day-wise details |
-| **Export** | Styled **Excel** (Summary + Details sheets, colour-coded) and **PDF** (landscape, branded header, page numbers) |
-| **Dashboard** | KPI cards, a 7-day stacked trend chart, today's status donut, a department breakdown, recent check-ins and pending leaves |
+| **Secure login** | Single admin account (from `.env`), JWT auth, bcrypt (12 rounds), login rate-limiting (10 failed tries / 15 min), Helmet security headers |
+| **Employee management** | Add, edit, deactivate, delete, with photo, shift, status and **salary type: Monthly or Daily** (any amount, to the paisa). Search, department/status filters, pagination |
+| **Face Attendance** (`/face`) | A webcam or CCTV (RTSP) camera recognises enrolled faces and clocks people in (entry) or out (exit). Camera mode is `entry`, `exit` or `auto`. Face templates are stored **AES-256-GCM encrypted**. Duplicate-face checks on enrolment |
+| **CCTV overtime** | Walking in after the last shift or on a holiday starts OT; walking out stops it. Leaving after shift end is recorded as the out time, and the extra minutes count as overtime |
+| **Entry / Exit Log** (admin) | Every camera event for a day, with confidence. HR can **void** a wrong event, which also undoes its clock-in/out or OT. Logs are purged after `ACCESS_LOG_RETENTION_DAYS` (90) |
+| **My Workspace** | Summary cards (days worked, leave, net pay) and tabs for **Attendance, Timesheet, Leave and Salary Slip** |
+| **Shifts + auto clock-out** | Morning (09:00–13:00) and afternoon (15:00–19:00). Clock-in opens 30 min before each shift, with a live countdown. Open sessions are **closed automatically at shift end** |
+| **OT** | **Start OT / Stop OT** timer (outside shift hours, holidays, weekly offs, leave days). **Record out time** sets a shift's real out time: later than shift end = overtime, earlier = left early. Each entry needs a reason |
+| **Employee Dashboard** (admin) | One employee at a time: attendance-rate chart, payroll with Paid / Pending and salary slips, documents, and Vacation / Sick / Overtime / Absences tiles |
+| **Team Timesheets** (admin) | Every employee's morning/afternoon in/out, hours, **OT (including CCTV OT)** and live "Working" status for any date |
+| **Attendance Register** (admin) | Mark any date with one-click status pills, check-in/out times, remarks, bulk "unmarked → Present/Absent" |
+| **Leave management** | Apply / cancel, admin approve / reject with a comment, admin can add or edit leave for anyone. Approved leave is written into the register. Optional **WhatsApp notification** (Twilio) |
+| **Holidays** | Holiday calendar used by working-day counts, leave and salary |
+| **Salary slip** | Monthly: Basic, HRA, Conveyance, Special, minus Loss of Pay and Professional Tax. Daily: rate × days worked (half day = ½). PDF download |
+| **Reports + export** | Daily / weekly / monthly / custom, by department or employee. **Excel** (Summary + Details) and **PDF** |
+| **Dashboard** | KPI cards, 7-day trend, today's status donut, department breakdown, recent check-ins, pending leaves |
+| **Settings** (admin) | Company, shifts and working days, late-arrival alerts (bell in the top bar), salary deductions, CCTV cameras |
 
-## Attendance rules (configurable in `backend/.env`)
+## Attendance rules (`backend/.env`, most also editable in **Settings**)
 
-- **Shifts**: `MORNING_SHIFT_START/END` (09:00–13:00) and `AFTERNOON_SHIFT_START/END` (15:00–19:00). Expected day = `EXPECTED_DAILY_HOURS` (8)
+- **Shifts**: `MORNING_SHIFT_START/END`, `AFTERNOON_SHIFT_START/END`. Expected day = `EXPECTED_DAILY_HOURS` (8)
 - **Clock-in window** opens `CLOCK_IN_OPENS_MINUTES_BEFORE` (30) minutes before each shift and closes at shift end
-- **Auto clock-out**: any open session is closed at its shift end, checked every minute by the server
 - **Late**: first clock-in after shift start + `LATE_GRACE_MINUTES` (15)
-- **Half Day (set automatically)**: one of the two shifts was missed
-- **Overtime** = time after a shift's end (via Record out time) + every minute of a Start OT / Stop OT timer. An open OT timer closes automatically at 23:59
-- **Overtime-only day**: Present on holidays and weekly offs. On a working day where both shifts were missed, it is Absent
-- **Weekly off**: `WEEKLY_OFF_DAYS` (default `0` = Sunday). Weekly offs and **holidays** are skipped in leave counts, reports and salary
-- **Loss of pay** = absent days + unpaid leave + ½ per half day. Per-day rate = monthly salary ÷ working days in the month
-- **Timezone**: all "days" use `TIMEZONE` (default `Asia/Kolkata`), so dates never shift because of UTC
+- **Half Day**: one of the two shifts missed
+- **Overtime** = time after a shift's end + every minute of an OT timer (button or CCTV). An open OT timer closes at 23:59
+- **Weekly off**: `WEEKLY_OFF_DAYS` (default `0` = Sunday). Weekly offs and holidays are skipped in leave, reports and salary
+- **Monthly salary**: Loss of pay = absent days + unpaid leave + ½ per half day; per-day rate = salary ÷ working days in the month
+- **Daily salary**: paid only for days worked (half day = ½), no LOP
+- **Timezone**: all "days" use `TIMEZONE` (default `Asia/Kolkata`)
 
 ## Project structure
 
 ```
 attendance-system/
+├── api/index.js       Vercel serverless entry (wraps backend/app.js)
+├── vercel.json
 ├── backend/
+│   ├── app.js         Express app (shared by server.js and api/index.js)
+│   ├── server.js      local server + background timers
 │   ├── config/        db.js, settings.js
-│   ├── controllers/   auth, employee, attendance, leave, report, dashboard, workspace, holiday
-│   ├── middleware/    auth.js (JWT + roles), error.js
-│   ├── models/        User, Attendance (with shift sessions), Leave, Holiday
+│   ├── controllers/   auth, employee, employeeDashboard, attendance, leave, report,
+│   │                  dashboard, workspace, holiday, face, kiosk, settings, document
+│   ├── middleware/    auth.js (JWT + admin), error.js
+│   ├── models/        User, Attendance, Leave, Holiday, Payroll, Document,
+│   │                  AccessLog, Notification, Setting
 │   ├── routes/        index.js (all API routes)
-│   ├── utils/         time helpers, shift rules, auto clock-out job, holiday calendar
-│   ├── seed.js        optional demo data
-│   └── server.js
+│   ├── utils/         shift rules, attendanceOps (clock/OT/CCTV), auto clock-out,
+│   │                  biometric (face encryption), whatsapp, calendar, time
+│   └── seed.js        optional demo data
 └── frontend/
     └── src/
-        ├── api/         axios client + file download helper
-        ├── context/     AuthContext
-        ├── components/  Layout, ProtectedRoute, UI kit,
-        │   └── workspace/   AttendanceTab, TimesheetTab, LeaveTab, SalaryTab, OutTimeModal
-        ├── pages/       Login, Workspace, Dashboard, Employees, AttendanceRegister,
-        │                TeamTimesheets, Leaves, Holidays, Reports, Profile
-        └── styles.css
+        ├── api/  context/  utils/ (face-api helpers, formatting)
+        ├── components/  Layout, FaceEnrollModal, NotificationBell, UI kit, workspace/*
+        └── pages/       Login, Workspace, Dashboard, Employees, EmployeeDashboard,
+                         AttendanceRegister, TeamTimesheets, FaceAttendance, EntryLog,
+                         Leaves, Holidays, Reports, Settings, Profile
 ```
 
 ## Setup
 
 ### 1. MongoDB Atlas
-1. Create a free cluster at <https://cloud.mongodb.com>.
+1. Create a free **M0** cluster at <https://cloud.mongodb.com>.
 2. **Database Access**: add a database user.
-3. **Network Access**: add your IP (or `0.0.0.0/0` for testing).
-4. **Connect → Drivers**: copy the connection string.
+3. **Network Access**: add your IP, or `0.0.0.0/0` when hosting on Vercel (no fixed IPs).
+4. **Connect → Drivers**: copy the string and add the database name: `mongodb+srv://user:pass@cluster.xxxxx.mongodb.net/attendance_db?retryWrites=true&w=majority`
+
+For local development, a local MongoDB (`mongodb://127.0.0.1:27017/attendance_db`) works too.
 
 ### 2. Backend
 ```bash
 cd backend
-cp .env.example .env        # then edit MONGO_URI, JWT_SECRET, ADMIN_EMAIL, ADMIN_PASSWORD
+cp .env.example .env        # edit MONGO_URI, JWT_SECRET, ADMIN_EMAIL, ADMIN_PASSWORD, FACE_DATA_KEY
 npm install
-npm run seed                # optional: 12 demo employees, holidays + 40 days of shift attendance
+npm run seed                # optional demo employees, holidays and attendance
 npm run dev                 # API on http://localhost:5000
 ```
-The first admin account is created automatically from `ADMIN_EMAIL` / `ADMIN_PASSWORD` the first time the server starts.
+The admin account is created from `ADMIN_EMAIL` / `ADMIN_PASSWORD` on start, and re-synced from `.env` on every start.
 
-Generate a strong JWT secret:
+Generate secrets:
 ```bash
-node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
+node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"   # JWT_SECRET
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"   # FACE_DATA_KEY
 ```
+Keep `FACE_DATA_KEY` backed up: if it changes, every face must be re-enrolled.
 
 ### 3. Frontend
 ```bash
 cd frontend
-cp .env.example .env
 npm install
 npm run dev                 # http://localhost:5173 (proxies /api to :5000)
+npm run lint                # ESLint
 ```
 
-### Attendance Kiosk
-1. On the shared tablet or PC, open `http://<your-site>/kiosk` (or press **Open Attendance Kiosk** on the login page).
-2. An admin enters their email and password **once** to activate the device.
-3. From then on, each employee taps their name and enters their **own 4-digit PIN**. Set or change a person's PIN on **Employees → Edit → Kiosk PIN**. New employees get `DEFAULT_KIOSK_PIN` (1234) until HR changes it.
+### Face Attendance
+1. **Employees → Edit → Face**: enrol each person's face.
+2. Open `/face` on the device at the door (or **Face Attendance** in the sidebar). An admin enters their email and password **once** to activate the device (token valid `KIOSK_TOKEN_EXPIRES_IN`, default 90 days).
+3. Pick the device webcam, or a CCTV camera added in **Settings** (RTSP URL + mode). CCTV needs **ffmpeg** on the server (`winget install Gyan.FFmpeg`, or set `FFMPEG_PATH`); the RTSP URL never leaves the server.
 
-### Logins
-- **Admin**: the `ADMIN_EMAIL` / `ADMIN_PASSWORD` from `.env` (`admin@gmail.com` / `admin@0000`). Only this account can sign in; it is re-synced from `.env` on every server start.
-- **Demo employees** (after seeding): `firstname@company.com` / `Employee@123` (for example `priya@company.com`). Kiosk PIN for everyone: `1234`
+### Login
+Only the admin account can sign in: `ADMIN_EMAIL` / `ADMIN_PASSWORD` from `backend/.env`. **Change the default password before going live.**
 
 ## API reference
 
-All routes are prefixed with `/api`. 🔒 = any logged-in user (employees and admins), 👑 = admin only.
+All routes are prefixed with `/api`. 👑 = admin, 🖥 = activated device token.
 
 | Method | Route | Access | Purpose |
 |---|---|---|---|
-| POST | `/auth/login` | public | Log in and get a JWT |
-| GET | `/auth/me` | 🔒 | Current user + attendance settings |
-| PUT | `/auth/password` | 🔒 | Change password |
+| POST | `/auth/login` | public | Log in, get a JWT |
+| GET | `/auth/me` | 👑 | Current user + settings |
+| PUT | `/auth/password` · `/auth/profile` | 👑 | Change password / profile |
 | GET | `/dashboard` | 👑 | Dashboard stats |
 | GET/POST | `/employees` | 👑 | List (q, department, status, page, limit) / create |
 | GET/PUT/DELETE | `/employees/:id` | 👑 | Read / update / delete |
 | GET | `/employees/departments` | 👑 | Department list |
-| GET | `/workspace/summary` | 🔒 | Workspace summary cards |
-| GET | `/workspace/payslip?month=` · `/workspace/payslip/pdf?month=` | 🔒 | Salary slip (JSON / PDF) |
-| GET | `/attendance/today` | 🔒 | Today's record, shift phase, shift times |
-| POST | `/attendance/clock-in` · `/attendance/clock-out` | 🔒 | Clock in or out for the current shift |
-| POST | `/attendance/out-time` | 🔒 | **OT (Out Time)** `{shift, time:'HH:mm', reason, note}` |
-| POST | `/attendance/ot/start` · `/attendance/ot/stop` | 🔒 | Start / stop the overtime timer |
-| GET | `/attendance/me?month=` or `?from=&to=` | 🔒 | Own history plus holidays |
-| GET | `/attendance/employee/:id?month=` | 👑 | One employee's month |
-| GET | `/employees/:id/overview` · `/employees/:id/payslip?month=` | 👑 | Employee Dashboard data / salary slip |
-| GET · POST | `/employees/:id/documents` | 👑 | List / upload (multipart `file`, `folder`) |
-| GET · DELETE | `/documents/:id/download` · `/documents/:id` | 👑 | Download / delete a document |
-| POST | `/kiosk/activate` | public (admin credentials) | Activate a device as a kiosk and return a kiosk token |
-| GET · POST | `/kiosk/people` · `/kiosk/state` · `/kiosk/action` | 🖥 kiosk token + PIN | Kiosk list, a person's day, and clock-in / clock-out / ot-start / ot-stop |
-| GET | `/attendance/team?date=` | 👑 | Team timesheet for a day |
-| GET | `/attendance/register?date=` | 👑 | Register for a date |
-| POST | `/attendance/bulk` | 👑 | Save the register `{date, records[]}` |
-| POST | `/attendance/mark-absent` | 👑 | Mark all unmarked employees Absent |
+| PUT/DELETE | `/employees/:id/face` | 👑 | Enrol / remove face |
+| GET | `/employees/:id/overview` · `/employees/:id/payslip?month=` | 👑 | Employee Dashboard / salary slip |
+| PUT/DELETE | `/employees/:id/payroll/:month` | 👑 | Save / reset a month's payroll |
+| GET/POST | `/employees/:id/documents` | 👑 | List / upload (multipart `file`) |
+| GET · DELETE | `/documents/:id/download` · `/documents/:id` | 👑 | Download / delete |
+| GET | `/workspace/summary` · `/workspace/payslip[/pdf]?month=` | 👑 | Workspace cards / salary slip |
+| GET | `/attendance/today` | 👑 | Today's record and shift phase |
+| POST | `/attendance/clock-in` · `/clock-out` · `/ot/start` · `/ot/stop` | 👑 | Clock and OT timer |
+| POST | `/attendance/out-time` | 👑 | Record out time `{shift, time, reason, note}` |
+| GET | `/attendance/me` · `/attendance/team?date=` · `/attendance/employee/:id?month=` | 👑 | Own history / team day / one employee's month |
+| GET/POST | `/attendance/register?date=` · `/attendance/bulk` · `/attendance/mark-absent` | 👑 | Register |
 | DELETE | `/attendance/:id` | 👑 | Delete a record |
-| POST | `/leaves` · GET `/leaves/me` · DELETE `/leaves/:id` | 🔒 | Apply / list own / cancel pending |
-| GET | `/holidays?year=` | 🔒 | Holiday list |
-| POST · DELETE | `/holidays` · `/holidays/:id` | 👑 | Add / remove a holiday |
-| GET | `/leaves?status=` | 👑 | All requests |
-| PATCH | `/leaves/:id/review` | 👑 | Approve or reject |
-| GET | `/reports?type=daily\|weekly\|monthly\|custom` | 👑 | Report JSON (`date`, `month`, `from`, `to`, `department`, `employee`) |
-| GET | `/reports/export/excel` · `/export/pdf` | 👑 | Download (same query params) |
+| POST/GET/DELETE | `/leaves` · `/leaves/me` · `/leaves/:id` | 👑 | Apply / own / cancel |
+| GET · PATCH | `/leaves?status=` · `/leaves/:id/review` | 👑 | All requests / approve or reject |
+| POST/PUT/DELETE | `/employees/:id/leaves[/:leaveId]` | 👑 | Manage leave for an employee |
+| GET/POST/DELETE | `/holidays?year=` · `/holidays/:id` | 👑 | Holidays |
+| GET | `/reports?type=` · `/reports/export/excel` · `/reports/export/pdf` | 👑 | Reports and exports |
+| GET/PUT | `/settings` | 👑 | Company rules and cameras |
+| GET · POST | `/notifications` · `/notifications/read-all` | 👑 | Late-arrival alerts |
+| GET · POST | `/access-logs?date=` · `/access-logs/:id/void` | 👑 | Entry / exit log, void an event |
+| POST | `/kiosk/activate` | admin credentials | Activate a device, returns a device token |
+| POST | `/kiosk/face` | 🖥 | Recognise a face descriptor, clock in/out or OT |
+| GET | `/kiosk/cameras` · `/kiosk/cameras/:id/ticket` | 🖥 | Camera list / 60-second stream ticket |
+| GET | `/kiosk/cameras/:id/stream?ticket=` | ticket | Live MJPEG of a CCTV camera |
 
-## Production deployment
+## Deployment (Vercel)
 
-**Option A: single server.** Build the frontend and let Express serve it:
-```bash
-cd frontend && npm run build
-cd ../backend && NODE_ENV=production npm start
-```
+`vercel.json` builds the frontend to `frontend/dist` and runs the backend as `api/index.js`. In the Vercel project, set every variable from `backend/.env`, with:
+- `MONGO_URI`: your Atlas connection string (`MONGODB_URI` also works)
+- `CLIENT_URL`: the site URL, e.g. `https://your-app.vercel.app`
+- `NODE_ENV=production`
 
-**Option B: separate hosts** (for example Vercel/Netlify for the frontend and Render/Railway for the API):
-- Frontend: set `VITE_API_URL=https://your-api.example.com/api`
-- Backend: set `CLIENT_URL=https://your-frontend.example.com`
-- For SPA hosting, add a rewrite of all routes to `/index.html`.
+Then `vercel --prod`. Limits on serverless: auto clock-out runs on the next API request after shift end (not on a timer), and CCTV streaming needs a long-running server with ffmpeg, so use the local server (`cd backend && NODE_ENV=production npm start`, which also serves the built frontend) for CCTV.
 
 ### Security checklist
-- [ ] Strong, unique `JWT_SECRET`
+- [ ] Strong, unique `JWT_SECRET` and `FACE_DATA_KEY`
 - [ ] Change the default admin password
-- [ ] Restrict Atlas Network Access to your server IPs
+- [ ] Restrict Atlas Network Access where possible
 - [ ] Serve over HTTPS
 - [ ] Keep `.env` files out of git (already in `.gitignore`)
 
 ## Ideas for next steps
+- Overtime pay rate on the salary slip (OT hours are already tracked)
 - Leave balances per type and year
-- An overtime pay rule on the salary slip (OT hours are already tracked)
 - Email notifications for leave decisions
-- Geo-fencing or IP restriction for check-in
 - Audit log of register edits
