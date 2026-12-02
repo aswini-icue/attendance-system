@@ -55,6 +55,36 @@ export function portraitProblem(m, r = PORTRAIT_RULES) {
   return null;
 }
 
+// Dress check: CLIP zero-shot on the area below the face. Runs in the browser; the model (~90 MB)
+// downloads from Hugging Face once, then the browser caches it. Photos never leave the device.
+// ponytail: zero-shot CLIP, not a trained attire model; edit the labels or minFormal if it misjudges.
+export const ATTIRE = {
+  formal: ['a person wearing a formal business suit', 'a person wearing a blazer', 'a person wearing a formal collared shirt', 'a person wearing a uniform', 'a woman wearing a formal saree or salwar kameez'],
+  casual: ['a person wearing a t-shirt', 'a person wearing a hoodie or sweatshirt', 'a person wearing a tank top or vest', 'a person wearing casual party clothes', 'a shirtless person'],
+  minFormal: 0.5, // share of probability on the formal labels
+};
+export function attireProblem(results, a = ATTIRE) {
+  const formal = results.filter((r) => a.formal.includes(r.label)).reduce((s, r) => s + r.score, 0);
+  return formal < a.minFormal ? 'Casual clothing detected. Use a photo in professional attire (formal shirt, suit, blazer or uniform).' : null;
+}
+let clip;
+async function checkAttire(src, box) {
+  const top = box.y + box.height * 1.05; // from just below the chin
+  const h = src.height - top;
+  if (h < box.height * 0.5) return 'Show your shoulders and clothing. Use a head-and-shoulders photo, not a face-only close-up.';
+  const w = Math.min(src.width, box.width * 3);
+  const x = Math.min(Math.max(0, box.x + box.width / 2 - w / 2), src.width - w);
+  const c = document.createElement('canvas');
+  c.width = Math.round(w);
+  c.height = Math.round(Math.min(h, box.height * 2));
+  c.getContext('2d').drawImage(src, x, top, c.width, c.height, 0, 0, c.width, c.height);
+  clip ||= import('@huggingface/transformers')
+    .then(({ pipeline }) => pipeline('zero-shot-image-classification', 'Xenova/clip-vit-base-patch32', { dtype: 'q8' }))
+    .catch((e) => { clip = null; throw e; });
+  const results = await (await clip)(c.toDataURL('image/jpeg', 0.9), [...ATTIRE.formal, ...ATTIRE.casual]);
+  return attireProblem(results);
+}
+
 const luma = (d, i) => 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
 function regionStats(canvas, x, y, w, h) {
   const { data } = canvas.getContext('2d').getImageData(x, y, w, h);
@@ -143,7 +173,7 @@ export async function photoFromFile(file, { checkPortrait = true } = {}) {
   const [{ descriptor, box }] = faces;
   const crop = cropCanvas(src, box);
   if (checkPortrait) {
-    const problem = portraitProblem(measurePortrait(src, faces[0], crop));
+    const problem = portraitProblem(measurePortrait(src, faces[0], crop)) || (await checkAttire(src, box));
     if (problem) throw new Error(problem);
   }
 

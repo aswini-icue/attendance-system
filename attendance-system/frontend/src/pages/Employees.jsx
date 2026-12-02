@@ -90,12 +90,13 @@ export default function Employees() {
     const file = e.target.files?.[0];
     e.target.value = ''; // allow re-picking the same file
     if (!file) return;
-    setPhotoState({ ...NO_PHOTO, busy: true, msg: 'Checking the face in the photo…' });
+    setPhotoState({ ...NO_PHOTO, busy: true, msg: 'Checking the face and dress in the photo… (first check downloads a model, may take a minute)' });
     try {
       const { photo, descriptors } = await photoFromFile(file);
       setForm((f) => ({ ...f, photo }));
       setPhotoState({ busy: false, msg: 'Face found. It will be used for CCTV attendance.', tone: 'ok', descriptors });
     } catch (err) {
+      setForm((f) => ({ ...f, photo: modal.editing?.photo || '' })); // drop any earlier pick; only a verified photo is saved
       setPhotoState({ ...NO_PHOTO, msg: err.message || 'Could not read the photo', tone: 'err' });
     }
   };
