@@ -24,7 +24,81 @@ const OPTIONS = () => new faceapi.SsdMobilenetv1Options({ minConfidence: 0.6 });
 // All faces in a video / img / canvas element -> [{ descriptor: number[128], box }]
 export async function detectFaces(input) {
   const results = await faceapi.detectAllFaces(input, OPTIONS()).withFaceLandmarks().withFaceDescriptors();
-  return results.map((r) => ({ descriptor: Array.from(r.descriptor), box: r.detection.box, score: r.detection.score }));
+  return results.map((r) => ({ descriptor: Array.from(r.descriptor), box: r.detection.box, score: r.detection.score, landmarks: r.landmarks.positions }));
+}
+
+// Profile-photo rules: a clear, front-facing, passport/ID-style portrait on a plain background.
+// ponytail: pixel heuristics, not a "professional attire" classifier; tune these if good photos get rejected.
+export const PORTRAIT_RULES = {
+  minScore: 0.85,        // detector confidence
+  minFaceFrac: 0.2,      // face width / image width (rejects full-body, distant, group-style shots)
+  minFacePx: 90,         // face width in pixels (rejects tiny/low-res faces)
+  maxYaw: 0.15,          // nose offset from eye centre, as a fraction of eye distance
+  maxRollDeg: 10,        // head tilt
+  minEyeOpen: 0.18,      // eye aspect ratio (closed / squinting eyes)
+  maxMouthOpen: 0.35,    // inner-lip gap / mouth width (laughing, shouting, pulling faces)
+  minSharpness: 40,      // Laplacian variance of the face at 128px (blur)
+  minBright: 60, maxBright: 210, // mean face brightness
+  maxBgStd: 35,          // brightness spread in the top corners of the crop (busy / outdoor backgrounds)
+};
+
+// Pure check on measured values -> first problem as a readable message, or null when the photo is fine
+export function portraitProblem(m, r = PORTRAIT_RULES) {
+  if (m.score < r.minScore || m.faceFrac < r.minFaceFrac || m.facePx < r.minFacePx)
+    return 'Face is too small or unclear. Use a close-up head-and-shoulders photo.';
+  if (m.yaw > r.maxYaw || m.rollDeg > r.maxRollDeg) return 'Face the camera straight on, with your head level.';
+  if (m.eyeOpen < r.minEyeOpen) return 'Eyes must be open and clearly visible.';
+  if (m.mouthOpen > r.maxMouthOpen) return 'Use a neutral expression or a closed-mouth smile.';
+  if (m.sharpness < r.minSharpness) return 'Photo is blurry. Use a sharp, in-focus photo.';
+  if (m.bright < r.minBright || m.bright > r.maxBright) return 'Photo is too dark or too bright. Use even, front lighting.';
+  if (m.bgStd > r.maxBgStd) return 'Background is busy. Use a professional photo against a plain background.';
+  return null;
+}
+
+const luma = (d, i) => 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+function regionStats(canvas, x, y, w, h) {
+  const { data } = canvas.getContext('2d').getImageData(x, y, w, h);
+  let sum = 0, sq = 0;
+  for (let i = 0; i < data.length; i += 4) { const v = luma(data, i); sum += v; sq += v * v; }
+  const n = data.length / 4, mean = sum / n;
+  return { mean, std: Math.sqrt(Math.max(0, sq / n - mean * mean)) };
+}
+function sharpness(source, box) {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  c.getContext('2d').drawImage(source, box.x, box.y, box.width, box.height, 0, 0, 128, 128);
+  const { data } = c.getContext('2d').getImageData(0, 0, 128, 128);
+  const g = (x, y) => luma(data, (y * 128 + x) * 4);
+  let sum = 0, sq = 0, n = 0;
+  for (let y = 1; y < 127; y++) for (let x = 1; x < 127; x++) {
+    const v = 4 * g(x, y) - g(x - 1, y) - g(x + 1, y) - g(x, y - 1) - g(x, y + 1);
+    sum += v; sq += v * v; n++;
+  }
+  return sq / n - (sum / n) ** 2;
+}
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const eyeOpen = (p, s) => (dist(p[s + 1], p[s + 5]) + dist(p[s + 2], p[s + 4])) / (2 * dist(p[s], p[s + 3]));
+
+function measurePortrait(src, face, crop) {
+  const { box, score, landmarks: p } = face;
+  const eyeL = p[36], eyeR = p[45];
+  const eyeMidX = (eyeL.x + eyeR.x) / 2, eyeDist = dist(eyeL, eyeR);
+  const top = 50; // top-corner patches of the 320px avatar crop
+  const bg = [regionStats(crop, 0, 0, top, top), regionStats(crop, 320 - top, 0, top, top)];
+  const bx = Math.max(0, Math.round(box.x)), by = Math.max(0, Math.round(box.y));
+  const bw = Math.max(1, Math.min(Math.round(box.width), src.width - bx)), bh = Math.max(1, Math.min(Math.round(box.height), src.height - by));
+  return {
+    score,
+    faceFrac: box.width / src.width,
+    facePx: box.width,
+    yaw: Math.abs(p[30].x - eyeMidX) / eyeDist,
+    rollDeg: Math.abs((Math.atan2(eyeR.y - eyeL.y, eyeR.x - eyeL.x) * 180) / Math.PI),
+    eyeOpen: Math.min(eyeOpen(p, 36), eyeOpen(p, 42)),
+    mouthOpen: dist(p[62], p[66]) / dist(p[48], p[54]),
+    sharpness: sharpness(src, { x: bx, y: by, width: bw, height: bh }),
+    bright: regionStats(src, bx, by, bw, bh).mean,
+    bgStd: Math.max(bg[0].std, bg[1].std),
+  };
 }
 
 // Draw boxes (with optional labels) over a source element onto an overlay canvas
@@ -54,7 +128,7 @@ export function drawBoxes(canvas, source, faces) {
 
 // Profile photo -> { photo: 320px JPEG data URL cropped around the face, descriptors: [[128], ...] }.
 // Throws a readable error unless the picture shows exactly one clear face.
-export async function photoFromFile(file) {
+export async function photoFromFile(file, { checkPortrait = true } = {}) {
   if (!/^image\/(jpeg|png|webp)$/.test(file?.type || '')) throw new Error('Choose a JPG, PNG or WebP photo');
   const [bitmap] = await Promise.all([createImageBitmap(file), loadFaceModels()]);
   const scale = Math.min(1, 1024 / Math.max(bitmap.width, bitmap.height));
@@ -67,6 +141,11 @@ export async function photoFromFile(file) {
   if (faces.length === 0) throw new Error('No face found. Use a clear, front-facing photo.');
   if (faces.length > 1) throw new Error('More than one face in the photo. Use a photo of only this employee.');
   const [{ descriptor, box }] = faces;
+  const crop = cropCanvas(src, box);
+  if (checkPortrait) {
+    const problem = portraitProblem(measurePortrait(src, faces[0], crop));
+    if (problem) throw new Error(problem);
+  }
 
   // Mirrored copy gives a second sample, which helps matching from slightly different camera angles
   const flip = document.createElement('canvas');
@@ -78,11 +157,13 @@ export async function photoFromFile(file) {
   const mirrored = await detectFaces(flip);
   const descriptors = mirrored.length === 1 ? [descriptor, mirrored[0].descriptor] : [descriptor];
 
-  return { photo: faceCrop(src, box), descriptors }; // square crop around the face for the avatar
+  return { photo: crop.toDataURL('image/jpeg', 0.85), descriptors }; // square crop around the face for the avatar
 }
 
 // Square 320px JPEG around a detected face box, cut from a video / image / canvas source
-export function faceCrop(source, box) {
+export const faceCrop = (source, box) => cropCanvas(source, box).toDataURL('image/jpeg', 0.85);
+
+function cropCanvas(source, box) {
   const w = source.videoWidth || source.naturalWidth || source.width;
   const h = source.videoHeight || source.naturalHeight || source.height;
   const side = Math.min(Math.max(box.width, box.height) * 1.8, w, h);
@@ -91,11 +172,12 @@ export function faceCrop(source, box) {
   const out = document.createElement('canvas');
   out.width = out.height = 320;
   out.getContext('2d').drawImage(source, cx, cy, side, side, 0, 0, 320, 320);
-  return out.toDataURL('image/jpeg', 0.85);
+  return out;
 }
 
-// Saved photo (data URL or same-origin URL) -> same result as photoFromFile
+// Saved photo (data URL or same-origin URL) -> same result as photoFromFile.
+// Not re-checked as a portrait: it was already accepted when uploaded.
 export async function photoFromUrl(url) {
   const blob = await fetch(url).then((r) => r.blob());
-  return photoFromFile(new File([blob], 'photo', { type: blob.type }));
+  return photoFromFile(new File([blob], 'photo', { type: blob.type }), { checkPortrait: false });
 }

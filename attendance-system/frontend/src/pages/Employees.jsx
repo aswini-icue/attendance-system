@@ -286,7 +286,7 @@ export default function Employees() {
                   </button>
                 )}
                 <div className={`hint muted ${photoState.tone}`}>
-                  {photoState.msg || 'Clear, front-facing photo of only this person. Used as profile picture and for CCTV face attendance.'}
+                  {photoState.msg || 'Professional head-and-shoulders photo: face the camera, eyes open, plain background, good light. Casual photos are rejected. Used as profile picture and for CCTV face attendance.'}
                 </div>
               </div>
             </div>
