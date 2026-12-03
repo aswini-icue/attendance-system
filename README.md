@@ -39,7 +39,7 @@ A full-stack attendance system built with **React (Vite)**, **Node.js + Express*
 ## Project structure
 
 ```
-attendance-system/
+attendance/
 ├── api/index.js       Vercel serverless entry (wraps backend/app.js)
 ├── vercel.json
 ├── backend/

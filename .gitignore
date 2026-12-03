@@ -6,6 +6,9 @@ dist/
 .claude/
 .codex/
 .remember/
-attendance-system/frontend/public/face-models/
 .playwright-mcp/
 .mongo-data/
+.DS_Store
+frontend/public/face-models/
+.vercel
+.env.local
