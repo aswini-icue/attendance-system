@@ -90,14 +90,21 @@ export default function Employees() {
     const file = e.target.files?.[0];
     e.target.value = ''; // allow re-picking the same file
     if (!file) return;
-    setPhotoState({ ...NO_PHOTO, busy: true, msg: 'Checking the face in the photo…' });
+    setPhotoState({ ...NO_PHOTO, busy: true, msg: 'Checking the face and dress in the photo… (first check downloads a model, may take a minute)' });
     try {
       const { photo, descriptors } = await photoFromFile(file);
       setForm((f) => ({ ...f, photo }));
       setPhotoState({ busy: false, msg: 'Face found. It will be used for CCTV attendance.', tone: 'ok', descriptors });
     } catch (err) {
-      setPhotoState({ ...NO_PHOTO, msg: err.message || 'Could not read the photo', tone: 'err' });
+      setForm((f) => ({ ...f, photo: modal.editing?.photo || '' })); // drop any earlier pick; only a verified photo is saved
+      setPhotoState({ ...NO_PHOTO, msg: err.message || 'Could not read the photo', tone: 'err', rejected: err.result || null });
     }
+  };
+
+  // Admin override for a photo that failed only the quality/dress check (one clear face was still found)
+  const keepRejected = () => {
+    setForm((f) => ({ ...f, photo: photoState.rejected.photo }));
+    setPhotoState({ busy: false, msg: 'Photo kept by admin. It will be used for CCTV attendance.', tone: 'ok', descriptors: photoState.rejected.descriptors });
   };
 
   // Saved employee's existing photo -> enrol that face on save
@@ -285,8 +292,13 @@ export default function Employees() {
                     <ScanFace size={14} /> {modal.editing.hasFace ? 'Re-enrol face from photo' : 'Enrol face from photo'}
                   </button>
                 )}
+                {photoState.rejected && (
+                  <button type="button" className="btn btn-outline btn-sm" onClick={keepRejected}>
+                    Use this photo anyway
+                  </button>
+                )}
                 <div className={`hint muted ${photoState.tone}`}>
-                  {photoState.msg || 'Clear, front-facing photo of only this person. Used as profile picture and for CCTV face attendance.'}
+                  {photoState.msg || 'Professional head-and-shoulders photo: face the camera, eyes open, plain background, good light. Casual photos are rejected. Used as profile picture and for CCTV face attendance.'}
                 </div>
               </div>
             </div>

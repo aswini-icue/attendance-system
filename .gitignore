@@ -6,3 +6,9 @@ dist/
 
 .vercel
 .env*
+*.zip
+.claude/
+.codex/
+.remember/
+.playwright-mcp/
+.mongo-data/
