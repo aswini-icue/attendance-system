@@ -172,10 +172,7 @@ export async function photoFromFile(file, { checkPortrait = true } = {}) {
   if (faces.length > 1) throw new Error('More than one face in the photo. Use a photo of only this employee.');
   const [{ descriptor, box }] = faces;
   const crop = cropCanvas(src, box);
-  if (checkPortrait) {
-    const problem = portraitProblem(measurePortrait(src, faces[0], crop)) || (await checkAttire(src, box));
-    if (problem) throw new Error(problem);
-  }
+  const problem = checkPortrait && (portraitProblem(measurePortrait(src, faces[0], crop)) || (await checkAttire(src, box)));
 
   // Mirrored copy gives a second sample, which helps matching from slightly different camera angles
   const flip = document.createElement('canvas');
@@ -187,7 +184,10 @@ export async function photoFromFile(file, { checkPortrait = true } = {}) {
   const mirrored = await detectFaces(flip);
   const descriptors = mirrored.length === 1 ? [descriptor, mirrored[0].descriptor] : [descriptor];
 
-  return { photo: crop.toDataURL('image/jpeg', 0.85), descriptors }; // square crop around the face for the avatar
+  const result = { photo: crop.toDataURL('image/jpeg', 0.85), descriptors }; // square crop around the face for the avatar
+  // Quality/dress problems carry the usable result so an admin can still choose to keep the photo
+  if (problem) throw Object.assign(new Error(problem), { result });
+  return result;
 }
 
 // Square 320px JPEG around a detected face box, cut from a video / image / canvas source
